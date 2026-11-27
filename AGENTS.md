@@ -812,6 +812,16 @@ The shared bridge secret must be **32+ chars** and identical on both backends
   card 429px wide in a 340px column and 60px of it slid under the preview.
   `.pf-filters > select` sits on the filter row like its search box (the
   form default `width: 100%` used to put every dropdown on its own line).
+- **Live schema drifts from the model in places the ORM fills silently — raw
+  SQL must supply them** (met while removing the duplicate admin, 27 Nov
+  2026): `core_platformsession.token_id` on live is a VARCHAR FK to
+  `authtoken_token(key)` — the model says a bigint OneToOne to the token's
+  id — so raw SQL joins on `key`; and several `core_user` columns
+  (`totp_secret`, `totp_pending`, `totp_added_ip`, `totp_added_user_agent`,
+  `totp_last_used_ip`, `role`, `onboarding`…) are NOT NULL with no database
+  default, so a raw INSERT must supply what the ORM types in. Any hand-run
+  INSERT that copies an existing row (SELECT … FROM the row it resembles,
+  coalescing the nullable-in-the-model columns) avoids whack-a-mole.
 - **Never restore another environment's dump over live.** On 18 Nov 2026 a
   `pg_restore --clean` of the development database replaced the live
   `core_user` and `core_mailbox` tables: the platform admin lost its flags
