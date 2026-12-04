@@ -341,6 +341,10 @@ def _apply_audience(services_text, audience_text, settings):
             if p.strip() and p.strip().lower() not in COUNTRY_ALIASES and len(p.strip()) > 2
         ][:4]
 
+    if not parsed_industries:
+        from .icp import infer_buyer_industries
+        parsed_industries = infer_buyer_industries(settings)[:8]
+
     if parsed_industries:
         settings.target_industries = ', '.join(parsed_industries)
     if parsed_cities:
@@ -440,7 +444,8 @@ def onboarding_reply(text, user, settings=None):
         if not services:
             return 'Tell me what you sell — e.g. "web design and SEO for local businesses".'
         settings.services = services
-        settings.save(update_fields=['services', 'updated_at'])
+        settings.company_description = text.strip()[:2000]
+        settings.save(update_fields=['services', 'company_description', 'updated_at'])
         answers['services'] = services
         answers['services_raw'] = text.strip()
         _save_state(user, step=1, answers=answers)

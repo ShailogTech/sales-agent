@@ -154,9 +154,14 @@ def _ai_review(lead, audit, settings, our_services=''):
             'markets software/websites for clients is EXACTLY the prospect we want, '
             'never a rejection reason.')
     else:
+        desc = (getattr(settings, 'company_description', '') or '').strip()[:300]
+        offer = (our_services or '').strip() or desc or 'our products and services'
+        if desc and desc.lower() not in offer.lower():
+            offer = f'{offer} ({desc})'
         goal_rule = (
-            'We sell CUSTOM SAAS ENGINEERING: complete SaaS platforms, marketplaces, '
-            'internal tools and mobile apps built for businesses.')
+            f'We sell: {offer}. Vet whether this company is a real operating business '
+            f'that could plausibly buy what we sell (and NOT a direct competitor selling the same thing).'
+        )
     prompt = (
         f'You are vetting a sales-prospect lead discovered while searching for a '
         f'"{lead.industry or "business"}" (website: {lead.website}). {goal_rule}\n'

@@ -337,7 +337,15 @@ def settings_view(request):
         serializer = SettingsSerializer(obj, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         serializer.save()
-        return Response(serializer.data)
+        # When seller product details change and no manual target_industries are set,
+        # auto-derive matching buyer industries so searches follow what they sell.
+        if ('services' in request.data or 'company_description' in request.data) and 'target_industries' not in request.data and not (obj.target_industries or '').strip():
+            from .icp import infer_buyer_industries
+            inferred = infer_buyer_industries(obj)[:8]
+            if inferred:
+                obj.target_industries = ', '.join(inferred)
+                obj.save(update_fields=['target_industries', 'updated_at'])
+        return Response(SettingsSerializer(obj).data)
     return Response(SettingsSerializer(obj).data)
 
 

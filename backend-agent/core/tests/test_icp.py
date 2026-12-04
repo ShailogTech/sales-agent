@@ -243,3 +243,35 @@ class CompetitorDetectionTests(SimpleTestCase):
         empty = Settings()
         # empty profile still names the default seller offering
         self.assertTrue(icp.our_services_text(empty))
+
+
+class ProductBasedSearchTests(SimpleTestCase):
+    def test_generic_seller_infers_buyer_industries_from_product_keywords(self):
+        s = Settings(
+            company_name='SunGrid Energy',
+            services=['commercial solar panel installation'],
+            company_description='We install rooftop solar panels and battery storage for factories and hospitals.',
+            target_industries='',
+        )
+        inds = icp.buyer_industries(s)
+        self.assertIn('manufacturing plant', inds)
+        self.assertIn('cold storage warehouse', inds)
+
+    def test_generic_seller_can_target_saas_companies(self):
+        s = Settings(
+            company_name='PayrollFlow',
+            services=['payroll automation'],
+            company_description='Automated payroll and tax compliance for growing teams.',
+            target_industries='SaaS company, logistics company',
+        )
+        inds = icp.buyer_industries(s)
+        self.assertIn('SaaS company', inds)
+        self.assertIn('logistics company', inds)
+
+    def test_our_services_text_uses_company_description_when_services_empty(self):
+        s = Settings(
+            company_name='EcoPack',
+            services=[],
+            company_description='Biodegradable corrugated packaging boxes for D2C brands',
+        )
+        self.assertIn('Biodegradable corrugated packaging', icp.our_services_text(s))
