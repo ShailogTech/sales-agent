@@ -210,6 +210,12 @@ export const IconLogout = ({ size, className }: IconProps) => (
   </svg>
 );
 
+export const IconArrowLeft = ({ size, className }: IconProps) => (
+  <svg {...base(size, className)}>
+    <path d="M19 12H5M12 19l-7-7 7-7" />
+  </svg>
+);
+
 export const IconCreditCard = ({ size, className }: IconProps) => (
   <svg {...base(size, className)}>
     <rect x="3" y="5" width="18" height="14" rx="2.5" />

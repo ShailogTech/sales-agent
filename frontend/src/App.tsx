@@ -68,6 +68,7 @@ function AppGate() {
   // public marketing page is the entry for signed-out visitors; "Dashboard" /
   // "Start" goes to sign-in (never to open sign-up — accounts are created by the owner)
   const [landing, setLanding] = useState(() => !wantsSignIn() && !wantsSignup());
+  const [viewingHome, setViewingHome] = useState(false);
 
   const probe = useCallback(async (fresh = false) => {
     setGate('checking');
@@ -170,11 +171,17 @@ function AppGate() {
     );
   }
 
+  if (viewingHome) {
+    return <LandingPage onEnterDashboard={() => setViewingHome(false)} />;
+  }
+
   return (
     <RoleGate
       demo={gate === 'demo'}
+      onBackToHome={() => setViewingHome(true)}
       onSignOut={() => {
         logout();
+        setViewingHome(false);
         setGate('unauthenticated');
       }}
     />
@@ -182,7 +189,15 @@ function AppGate() {
 }
 
 /** Platform admins have no workspace: they get the platform console instead of the tenant shell. */
-function RoleGate({ demo, onSignOut }: { demo: boolean; onSignOut: () => void }) {
+function RoleGate({
+  demo,
+  onBackToHome,
+  onSignOut,
+}: {
+  demo: boolean;
+  onBackToHome: () => void;
+  onSignOut: () => void;
+}) {
   const [me, setMe] = useState<Me | null>(null);
   const [failed, setFailed] = useState(false);
   const load = useCallback(() => {
@@ -223,12 +238,20 @@ function RoleGate({ demo, onSignOut }: { demo: boolean; onSignOut: () => void })
   if (me.platform_admin) return <PlatformShell demo={demo} onSignOut={onSignOut} />;
   return (
     <WorkspaceStatusProvider>
-      <Shell demo={demo} onSignOut={onSignOut} />
+      <Shell demo={demo} onBackToHome={onBackToHome} onSignOut={onSignOut} />
     </WorkspaceStatusProvider>
   );
 }
 
-function Shell({ demo, onSignOut }: { demo: boolean; onSignOut: () => void }) {
+function Shell({
+  demo,
+  onBackToHome,
+  onSignOut,
+}: {
+  demo: boolean;
+  onBackToHome: () => void;
+  onSignOut: () => void;
+}) {
   const { page, sub } = useRoute();
   const [menuOpen, setMenuOpen] = useState(false);
   const [paywalled, setPaywalled] = useState(false);
@@ -266,7 +289,14 @@ function Shell({ demo, onSignOut }: { demo: boolean; onSignOut: () => void }) {
       <button type="button" className="skip-link" onClick={() => document.getElementById('main')?.focus()}>
         Skip to content
       </button>
-      <Sidebar page={page} open={menuOpen} onClose={() => setMenuOpen(false)} demo={demo} onSignOut={onSignOut} />
+      <Sidebar
+        page={page}
+        open={menuOpen}
+        onClose={() => setMenuOpen(false)}
+        demo={demo}
+        onBackToHome={onBackToHome}
+        onSignOut={onSignOut}
+      />
       {menuOpen && <div className="scrim" onClick={() => setMenuOpen(false)} aria-hidden />}
       <div className="main">
         <TopBar page={page} onMenu={() => setMenuOpen(true)} demo={demo} />

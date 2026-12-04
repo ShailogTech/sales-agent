@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { IconBuilding, IconChatbot, IconCheck, IconFlame, IconHome, IconMail, IconLogout, IconPulse, IconSettings } from './icons';
+import { IconArrowLeft, IconBuilding, IconChatbot, IconCheck, IconFlame, IconHome, IconMail, IconLogout, IconPulse, IconSettings } from './icons';
 import type { IconProps } from './icons';
 import { getCurrentUser } from '../lib/api';
 import type { CurrentUser } from '../lib/api';
@@ -22,12 +22,14 @@ export function Sidebar({
   open,
   onClose,
   demo,
+  onBackToHome,
   onSignOut,
 }: {
   page: PageKey;
   open: boolean;
   onClose: () => void;
   demo: boolean;
+  onBackToHome?: () => void;
   onSignOut: () => void;
 }) {
   const { outreach } = useWorkspaceStatus();
@@ -110,6 +112,20 @@ export function Sidebar({
             <small>{user ? user.role.charAt(0).toUpperCase() + user.role.slice(1) : ''}</small>
           </div>
         </div>
+        {onBackToHome && (
+          <button
+            className="nav-item"
+            onClick={() => {
+              onClose();
+              onBackToHome();
+            }}
+            aria-label="Back to home"
+            title="Back to home page"
+          >
+            <IconArrowLeft size={18} />
+            <span>Back to home</span>
+          </button>
+        )}
         {/* full-width sign-out row, same conventions as the nav items above */}
         <button className="nav-item side-logout" onClick={onSignOut} aria-label="Sign out" title="Sign out">
           <IconLogout size={18} />
