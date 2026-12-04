@@ -7,9 +7,7 @@ import { GuideWidget } from './components/GuideWidget';
 import { Tutor } from './components/Tutor';
 import { Banner, Toaster, toast } from './components/feedback';
 import { HomePage } from './pages/HomePage';
-import { ApprovalsPage } from './pages/ApprovalsPage';
-import { RepliesPage } from './pages/RepliesPage';
-import { TasksPage } from './pages/TasksPage';
+import { TodoPage } from './pages/TodoPage';
 import { LeadsPage } from './pages/LeadsPage';
 import { ActivityPage } from './pages/ActivityPage';
 import { ChatPage } from './pages/ChatPage';
@@ -287,9 +285,7 @@ function Shell({ demo, onSignOut }: { demo: boolean; onSignOut: () => void }) {
         )}
         <main className="content" id="main" tabIndex={-1}>
           {page === 'home' && <HomePage />}
-          {page === 'approvals' && <ApprovalsPage />}
-          {page === 'replies' && <RepliesPage />}
-          {page === 'tasks' && <TasksPage />}
+          {page === 'todo' && <TodoPage tab={sub} />}
           {page === 'leads' && <LeadsPage tab={sub} />}
           {page === 'activity' && <ActivityPage />}
           {page === 'assistant' && <ChatPage />}

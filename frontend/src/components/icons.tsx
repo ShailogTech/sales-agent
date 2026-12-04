@@ -87,6 +87,28 @@ export const IconBot = ({ size, className }: IconProps) => (
   </svg>
 );
 
+export const IconChatbot = ({ size = 20, className }: IconProps) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.8"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}
+    aria-hidden
+  >
+    <path d="M12 2.5v2" />
+    <circle cx="12" cy="2" r="0.8" fill="currentColor" stroke="none" />
+    <path d="M7.5 18.5H6a3 3 0 0 1-3-3v-6a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4v6a3 3 0 0 1-3 3h-5.5l-4 3v-3Z" />
+    <rect x="7" y="9" width="10" height="5.5" rx="2" fill="currentColor" fillOpacity="0.16" stroke="none" />
+    <circle cx="9.75" cy="11.75" r="1" fill="currentColor" stroke="none" />
+    <circle cx="14.25" cy="11.75" r="1" fill="currentColor" stroke="none" />
+  </svg>
+);
+
 export const IconFlame = ({ size, className }: IconProps) => (
   <svg {...base(size, className)}>
     <path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5Z" />

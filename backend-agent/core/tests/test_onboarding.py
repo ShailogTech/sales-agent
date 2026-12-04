@@ -39,8 +39,9 @@ class OnboardingStatusTests(TenantTestCase):
         status = onboarding_status(u, fresh_settings())
         self.assertTrue(status['needed'])
         self.assertEqual(status['stepIndex'], 0)
-        self.assertEqual(status['stepKey'], 'company')
-        self.assertIn('company', status['question'].lower())
+        self.assertEqual(status['stepCount'], 2)
+        self.assertEqual(status['stepKey'], 'services')
+        self.assertIn('what do you sell', status['question'].lower())
 
     def test_new_user_on_configured_workspace_still_onboards(self):
         """Per-user state: every NEW client gets the wizard, even on a
@@ -64,7 +65,7 @@ class OnboardingStatusTests(TenantTestCase):
 
 
 class OnboardingFlowTests(TenantTestCase):
-    """Drive the whole wizard with messy, human answers."""
+    """Drive the two-question setup wizard."""
 
     def setUp(self):
         self.s = fresh_settings()
@@ -73,147 +74,43 @@ class OnboardingFlowTests(TenantTestCase):
     def answer(self, text):
         return onboarding_reply(text, self.u, self.s)
 
-    def test_full_happy_path_buyer(self):
-        r = self.answer('My company is Brew & Byte Studios')
-        self.assertIn('what do you sell', r.lower())
-        self.assertEqual(self.s.company_name, 'Brew & Byte Studios')
+    def test_two_question_happy_path_with_ai(self):
+        r1 = self.answer('web design and SEO for local businesses')
+        self.assertIn('who do you sell to', r1.lower())
+        self.assertEqual(self.s.services, ['web design', 'SEO for local businesses'])
 
-        r = self.answer('web design, SEO and branding')
-        self.assertEqual(self.s.services, ['web design', 'SEO', 'branding'])
-        self.assertIn('website', r.lower())
-
-        r = self.answer('check us at www.brewbyte.in')
-        self.assertEqual(self.s.company_website, 'brewbyte.in')
-
-        r = self.answer('cafes and local shops mostly')
+        with mock.patch('core.ai.llm_available', return_value=True), \
+                mock.patch('core.ai.llm_complete',
+                           return_value='{"industries":["dental clinic","orthodontist"],'
+                                        '"cities":["Austin"],"countries":["United States"],"icp_mode":"buyer"}'):
+            r2 = self.answer('dental clinics in Austin, Texas')
+        self.s.refresh_from_db()
+        self.assertEqual(self.s.target_industries, 'dental clinic, orthodontist')
+        self.assertEqual(self.s.target_cities, 'Austin')
+        self.assertEqual(self.s.target_countries, 'United States')
         self.assertEqual(self.s.icp_mode, 'buyer')
-        self.assertIn('countries', r.lower())
+        self.assertIn('Find new customers', r2)
+        self.assertFalse(onboarding_status(self.u, self.s)['needed'])
 
-        r = self.answer('India and UAE')
-        self.assertEqual(self.s.target_countries, 'India, UAE')
-
-        r = self.answer('skip')  # ICP step
-        self.assertIn('default targeting', r)
-
-        r = self.answer('skip')
-        self.assertIn('template mode', r)
-
-        r = self.answer('skip')  # email step
-        self.assertIn('set up', r.lower())
-        # wizard done — settings live, snapshot profile active
-        self.assertTrue(onboarding_status(self.u, self.s)['done'])
-        profile = SearchProfile.objects.get(name='Setup — chat wizard')
-        self.assertTrue(profile.is_active)
-        self.assertEqual(profile.icp_mode, 'buyer')
-        self.assertEqual(profile.target_countries, 'India, UAE')
-
-    def test_agency_mode_detected_and_worldwide(self):
-        self.answer('Acme Software')
-        self.answer('custom software, mobile apps')
-        self.answer('acme.dev')
-        r = self.answer('we want partnerships with other agencies')
-        self.assertEqual(self.s.icp_mode, 'agency')
-        r = self.answer('worldwide please')
-        self.assertEqual(self.s.target_countries, '')
-
-    def test_country_aliases(self):
-        self.answer('Acme')
-        self.answer('stuff')
-        self.answer('acme.com')
-        self.answer('buyers')
-        self.answer('US, UK, Germany')
-        self.assertEqual(self.s.target_countries, 'United States, United Kingdom, Germany')
-
-    def test_ai_key_saved_with_provider_guess(self):
-        self.answer('Acme')
-        self.answer('stuff')
-        self.answer('acme.com')
-        self.answer('buyers')
-        self.answer('India')
-        self.answer('skip')  # ICP step
-        r = self.answer('AIzaSy1234567890abcdefghijklmnopqrstuvw')
-        self.assertEqual(self.s.ai_provider, 'Gemini')
-        self.assertTrue(self.s.ai_key.startswith('AIza'))
-
-    def _to_ai_key_step(self):
-        for a in ('Acme', 'stuff', 'acme.com', 'buyers', 'India', 'skip'):
-            self.answer(a)
-
-    def test_unknown_key_shape_is_not_guessed_as_zhipu(self):
-        self._to_ai_key_step()
-        self.s.ai_provider = 'Gemini'
-        self.s.save(update_fields=['ai_provider', 'updated_at'])
-        r = self.answer('mistralkeyABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789')
+    def test_two_question_heuristic_fallback_without_ai(self):
+        self.answer('custom software development')
+        with mock.patch('core.ai.llm_available', return_value=False):
+            r2 = self.answer('logistics companies in India and UK')
         self.s.refresh_from_db()
-        self.assertEqual(self.s.ai_provider, 'Gemini')  # unchanged, not Zhipu
-        self.assertTrue(self.s.ai_key)
-        for name in ('Gemini', 'OpenAI', 'Zhipu (GLM)', 'DeepSeek', 'Groq', 'Mistral', 'Ollama'):
-            self.assertIn(name, r)
-        # still on the key step; naming the provider completes it
-        self.assertEqual(onboarding_status(self.u, self.s)['stepKey'], 'ai_key')
-        self.answer('mistral')
-        self.s.refresh_from_db()
-        self.assertEqual(self.s.ai_provider, 'Mistral')
-        self.assertEqual(onboarding_status(self.u, self.s)['stepKey'], 'email')
-
-    def test_unknown_key_then_skip_moves_on(self):
-        self._to_ai_key_step()
-        self.answer('mistralkeyABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789')
-        self.answer('skip')
-        self.assertEqual(onboarding_status(self.u, self.s)['stepKey'], 'email')
-
-    def test_anthropic_key_is_refused_plainly(self):
-        self._to_ai_key_step()
-        r = self.answer('sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789')
-        self.s.refresh_from_db()
-        self.assertIn('Anthropic', r)
-        self.assertIn('not supported', r)
-        self.assertNotEqual(self.s.ai_provider, 'Zhipu (GLM)')
-        self.assertFalse((self.s.ai_key or '').startswith('sk-ant-'))
-
-    def test_key_embedded_in_sentence_is_extracted(self):
-        self._to_ai_key_step()
-        self.answer('my key is AIzaSy1234567890abcdefghijklmnopqrstuvw thanks')
-        self.s.refresh_from_db()
-        self.assertEqual(self.s.ai_key, 'AIzaSy1234567890abcdefghijklmnopqrstuvw')
-        self.assertEqual(self.s.ai_provider, 'Gemini')
-
-    def test_email_step_connects_via_shared_helper(self):
-        self.answer('Acme')
-        self.answer('stuff')
-        self.answer('acme.com')
-        self.answer('buyers')
-        self.answer('India')
-        self.answer('skip')  # ICP step
-        self.answer('skip')  # AI key step
-        with mock.patch('core.mailer.verify_smtp', return_value=''):
-            r = self.answer('hello@acme.com:apppass123')
-        self.assertIn('set up', r.lower())
-        self.s.refresh_from_db()  # connect_mailbox saves its own settings row
-        self.assertEqual(self.s.smtp_user, 'hello@acme.com')
-        self.assertEqual(self.s.from_email, 'hello@acme.com')
-
-    def test_email_step_failure_retries(self):
-        self.answer('Acme')
-        self.answer('stuff')
-        self.answer('acme.com')
-        self.answer('buyers')
-        self.answer('India')
-        self.answer('skip')  # ICP step
-        self.answer('skip')  # AI key step
-        with mock.patch('core.mailer.verify_smtp', return_value='auth'):
-            r = self.answer('hello@acme.com:wrongpass')
-        self.assertIn('app password', r.lower())
-        self.assertFalse(onboarding_status(self.u, self.s)['done'])
+        self.assertIn('India', self.s.target_countries)
+        self.assertIn('United Kingdom', self.s.target_countries)
+        self.assertIn('logistics companies', self.s.target_industries)
+        self.assertFalse(onboarding_status(self.u, self.s)['needed'])
+        self.assertIn('How often to search', r2)
 
     def test_skip_setup_escapes_anytime(self):
         r = self.answer('skip setup, ill do it later')
         self.assertIn('skipped', r.lower())
         self.assertTrue(onboarding_status(self.u, self.s)['done'])
 
-    def test_garbage_answer_reasks(self):
+    def test_empty_services_reasks(self):
         r = self.answer('   ')
-        self.assertIn('catch a name', r.lower())
+        self.assertIn('what you sell', r.lower())
         self.assertEqual(onboarding_status(self.u, self.s)['stepIndex'], 0)
 
 
@@ -227,13 +124,13 @@ class OnboardingChatApiTests(TenantTestCase):
 
     def test_chat_routes_through_wizard_when_active(self):
         fresh_settings()
-        resp = self.client.post('/api/chat/', {'text': 'My company is Acme'}, format='json')
+        resp = self.client.post('/api/chat/', {'text': 'web design and SEO'}, format='json')
         self.assertEqual(resp.status_code, 200)
         body = resp.json()
         self.assertIn('onboarding', body)
         self.assertTrue(body['onboarding']['needed'])
         self.assertEqual(body['onboarding']['stepIndex'], 1)  # advanced
-        self.assertEqual(AppSettings.load().company_name, 'Acme')
+        self.assertEqual(AppSettings.load().services, ['web design', 'SEO'])
 
     def test_chat_get_returns_onboarding_state(self):
         fresh_settings()
@@ -485,57 +382,7 @@ class ManualDraftTests(TenantTestCase):
         self.assertIn('No lead matching', result)
 
 
-class IcpStepTests(TenantTestCase):
-    """The ICP step: typed or uploaded ideal-client description."""
-
-    def setUp(self):
-        self.s = fresh_settings()
-        self.s.target_countries = 'United States'
-        self.s.save()
-        self.u = User.objects.create_user(username='op', password='pass12345')
-
-    def test_icp_stored_and_llm_extraction_merged(self):
-        self.s.target_industries = ''
-        self.s.save()
-        for q, a in [('Acme', 'Acme'), ('x', 'stuff'), ('acme.com', 'acme.com'),
-                     ('buyers', 'buyers'), ('India', 'India')]:
-            onboarding_reply(a, self.u, self.s)
-        with mock.patch('core.ai.llm_available', return_value=True), \
-                mock.patch('core.ai.llm_complete',
-                           return_value='{"industries":["e-commerce brand","D2C store"],'
-                                        '"countries":["United States","Singapore"]}'):
-            r = onboarding_reply(
-                'E-commerce brands doing 100k+/mo revenue, ideally US and Singapore, '
-                'hiring CS agents', self.u, self.s)
-        self.s.refresh_from_db()
-        self.assertIn('E-commerce brands doing 100k+', self.s.icp_notes)  # raw stored
-        self.assertIn('e-commerce brand', self.s.target_industries)
-        self.assertIn('D2C store', self.s.target_industries)
-        self.assertIn('Singapore', self.s.target_countries)   # merged, not overwritten
-        self.assertIn('India', self.s.target_countries)
-        self.assertIn('ideal client', r.lower())
-
-    def test_icp_falls_back_to_raw_notes_without_llm(self):
-        onboarding_reply('Acme', self.u, self.s)
-        onboarding_reply('stuff', self.u, self.s)
-        onboarding_reply('acme.com', self.u, self.s)
-        onboarding_reply('buyers', self.u, self.s)
-        onboarding_reply('India', self.u, self.s)
-        with mock.patch('core.ai.llm_available', return_value=False):
-            onboarding_reply('B2B SaaS companies with 10-50 employees',
-                             self.u, self.s)
-        self.s.refresh_from_db()
-        self.assertIn('B2B SaaS', self.s.icp_notes)  # raw notes still steer prompts
-
-    def test_icp_skip_moves_on(self):
-        for a in ('Acme', 'stuff', 'acme.com', 'buyers', 'India'):
-            onboarding_reply(a, self.u, self.s)
-        r = onboarding_reply('skip', self.u, self.s)
-        self.assertIn('default targeting', r)
-        self.assertEqual(onboarding_status(self.u, self.s)['stepKey'], 'ai_key')
-
-    def test_step_order_includes_icp(self):
+class TwoQuestionStepTests(TenantTestCase):
+    def test_step_order_has_only_two_questions(self):
         from core.onboarding import STEP_KEYS
-        self.assertEqual(STEP_KEYS,
-                         ['company', 'services', 'website', 'target', 'countries',
-                          'icp', 'ai_key', 'email'])
+        self.assertEqual(STEP_KEYS, ['services', 'audience'])

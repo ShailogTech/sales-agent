@@ -861,8 +861,11 @@ def outreach_status(request):
         'sentToday': outbox.sent_on(mb, today), 'cap': outbox.effective_cap(mb, today),
         'dailyCap': mb.daily_cap, 'paused': outbox.is_paused(mb, now), 'isActive': mb.is_active,
     } for mb in Mailbox.objects.all()]
+    drafts_qs = EmailDraft.objects.filter(status=EmailDraft.Statuses.DRAFT)
     return Response({
-        'drafts': EmailDraft.objects.filter(status=EmailDraft.Statuses.DRAFT).count(),
+        'drafts': drafts_qs.count(),
+        'coldDrafts': drafts_qs.filter(sequence_step=0).count(),
+        'followupDrafts': drafts_qs.filter(sequence_step__gt=0).count(),
         'sent': EmailDraft.objects.filter(status=EmailDraft.Statuses.SENT).count(),
         'failed': EmailDraft.objects.filter(status=EmailDraft.Statuses.FAILED).count(),
         'approved': EmailDraft.objects.filter(status=EmailDraft.Statuses.APPROVED).count(),
@@ -872,6 +875,7 @@ def outreach_status(request):
         'mailboxes': mailboxes,
         'smtpConfigured': smtp_configured() or any(m['isActive'] for m in mailboxes),
         'repliesNeedingAttention': needs_attention_qs().count(),
+        'interestedReplies': needs_attention_qs().filter(classification=Reply.Classes.INTERESTED).count(),
         'repliesTotal': Reply.objects.exclude(classification='').count(),
     })
 

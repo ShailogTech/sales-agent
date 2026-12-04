@@ -25,7 +25,7 @@ const SECTIONS: { key: SettingsSection; label: string; hint: string }[] = [
   { key: 'templates', label: 'Email templates', hint: 'How emails start' },
   { key: 'followups', label: 'Follow-ups', hint: 'Reminders after the first email' },
   { key: 'whatsapp', label: 'WhatsApp', hint: 'Optional, off by default' },
-  { key: 'schedule', label: 'Schedule & reports', hint: 'Autopilot and daily report' },
+  { key: 'schedule', label: 'How often to search', hint: 'Automatic searches and daily report' },
   { key: 'account', label: 'Account', hint: 'Password' },
   { key: 'billing', label: 'Plan & billing', hint: 'Plan, usage, invoices' },
   { key: 'advanced', label: 'Advanced', hint: 'AI key, mail server, AI instructions' },

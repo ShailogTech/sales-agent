@@ -114,10 +114,10 @@ def build_daily_report(day=None):
     if not potentials:
         lines.append('  (none crossed the opportunity threshold)')
 
-    lines += ['', f'PIPELINE CYCLES {"TODAY" if day else "TOTAL"}: {len(runs)}']
+    lines += ['', f'SEARCHES {"TODAY" if day else "TOTAL"}: {len(runs)}']
     for r in runs:
         lines.append(
-            f'  • Run #{r.id} ({r.triggered_by}): {r.leads_created} lead(s), '
+            f'  • Search #{r.id} ({r.triggered_by}): {r.leads_created} lead(s), '
             f'{r.potentials_created} potential(s)')
 
     totals = (Lead.objects.count(), Potential.objects.count())

@@ -74,9 +74,9 @@ def is_question_or_negation(text):
 def detect_action_regex(text):
     """Fast keyword path — returns an action spec or None (let the LLM try)."""
     q = text.lower()
-    if re.search(r'\b(pause|stop|disable)\b.*\brun|stop\s*the\s*loop', q):
+    if re.search(r'\b(pause|stop|disable)\b.*\b(run|search)|stop\s*the\s*loop', q):
         return {'action': 'set_frequency', 'frequency': 'pause'}
-    if re.search(r'\b(resume|enable)\b.*\brun|start\s*the\s*loop', q):
+    if re.search(r'\b(resume|enable)\b.*\b(run|search)|start\s*the\s*loop', q):
         return {'action': 'set_frequency', 'frequency': 'resume'}
     if re.search(r'approve\s+(all|every|everything)\b|send\s+all\s+(the\s+)?(drafts|emails)', q):
         return {'action': 'approve_all'}
@@ -109,7 +109,7 @@ def detect_action_regex(text):
             # raw phrase falls through — execute()'s token matcher resolves
             # "the backup one" / "shailog" style language
             return {'action': 'switch_profile', 'profile': target or text}
-    m = re.search(r'\b(run|start|trigger)\b.*\b(cycle|pipeline)\b|find\s+(me\s+)?(new\s+)?leads|get\s+(me\s+)?leads', q)
+    m = re.search(r'\b(run|start|trigger)\b.*\b(cycle|pipeline|search)\b|find\s+(me\s+)?(new\s+)?(leads|customers)|get\s+(me\s+)?(leads|customers)', q)
     if m:
         return {'action': 'run_pipeline'}
     if re.search(r'send\s+(the\s+)?(test\s+)?(daily\s+)?(test\s+)?report|report\s+now|daily\s+report\s+now', q):

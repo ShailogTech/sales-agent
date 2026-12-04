@@ -8,6 +8,7 @@ fall back to built-in templates.
 """
 
 import logging
+import os
 import time
 
 import requests
@@ -81,29 +82,74 @@ def provider_base_url(provider):
     return PROVIDER_BASE_URLS[resolve_provider(provider) or 'openai']
 
 
+def builtin_ai_config():
+    """Server-level built-in AI (provider, key) from env, used when a workspace
+    has not pasted its own key."""
+    key = (os.environ.get('BUILTIN_AI_KEY') or '').strip()
+    if key:
+        provider = (os.environ.get('BUILTIN_AI_PROVIDER') or 'gemini').strip() or 'gemini'
+        return resolve_provider(provider), key
+    for env_name, prov in (('GEMINI_API_KEY', 'gemini'), ('OPENAI_API_KEY', 'openai')):
+        val = (os.environ.get(env_name) or '').strip()
+        if val:
+            return prov, val
+    ai_key = (os.environ.get('AI_KEY') or '').strip()
+    if ai_key:
+        ai_prov = (os.environ.get('AI_PROVIDER') or ('gemini' if ai_key.startswith('AIza') else 'openai')).strip()
+        return resolve_provider(ai_prov), ai_key
+    return None, ''
+
+
+def has_builtin_ai():
+    """True when the server has a built-in AI key configured."""
+    prov, key = builtin_ai_config()
+    return bool(prov and key)
+
+
+def _effective_ai_config(settings=None):
+    """Return (provider_key, api_key) for this workspace.
+
+    A company's own key replaces the built-in server key when set; otherwise
+    the server's built-in key is used if present.
+    """
+    settings = settings or AppSettings.load()
+    own_key = (settings.ai_key or '').strip()
+    if own_key:
+        provider = resolve_provider(settings.ai_provider)
+        return provider, own_key
+    return builtin_ai_config()
+
+
 def llm_available():
-    """Key set AND provider known — an unknown provider is keyless mode, so the
-    strict AI gate in the pipeline doesn't hold every lead forever."""
-    s = AppSettings.load()
-    return bool(s.ai_key) and resolve_provider(s.ai_provider) is not None
+    """True when either the workspace has its own valid key or the server
+    provides a built-in AI key."""
+    provider, key = _effective_ai_config()
+    return bool(key) and provider is not None
 
 
-def llm_complete(prompt, system='', model='', timeout=45, temperature=0.7):
+def llm_complete(prompt, system='', model='', timeout=45, temperature=0.7, history=None):
     """One chat completion. Returns the text, or None when unavailable/failed.
     Vetting/classification callers should pass temperature=0 so verdicts are
     deterministic instead of creative."""
     settings = AppSettings.load()
-    if not settings.ai_key:
+    provider, api_key = _effective_ai_config(settings)
+    if not api_key:
         return None
-    provider = resolve_provider(settings.ai_provider)
     if provider is None:
         log.warning('Unsupported AI provider %r — AI disabled', settings.ai_provider)
         return None
     base = PROVIDER_BASE_URLS[provider]
+    messages = [{'role': 'system', 'content': system}] if system else []
+    if history:
+        for msg in history:
+            role = 'assistant' if msg.get('role') in ('ai', 'assistant') else 'user'
+            content = (msg.get('content') or '').strip()
+            if content:
+                messages.append({'role': role, 'content': content})
+    messages.append({'role': 'user', 'content': prompt})
     body = {
         'model': model_for(provider, model),
-        'messages': ([{'role': 'system', 'content': system}] if system else [])
-        + [{'role': 'user', 'content': prompt}],
+        'messages': messages,
         'temperature': temperature,
         'max_tokens': 700,
     }
@@ -112,7 +158,7 @@ def llm_complete(prompt, system='', model='', timeout=45, temperature=0.7):
         try:
             resp = requests.post(
                 f'{base}/chat/completions',
-                headers={'Authorization': f'Bearer {settings.ai_key}',
+                headers={'Authorization': f'Bearer {api_key}',
                          'Content-Type': 'application/json'},
                 json=body,
                 timeout=timeout,

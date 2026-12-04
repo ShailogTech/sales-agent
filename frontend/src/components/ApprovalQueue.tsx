@@ -236,7 +236,7 @@ export function ApprovalQueue({ limit }: { limit?: number }) {
             }}
           />
           {preview && pending.length > shown.length && (
-            <button className="link-btn" onClick={() => navigate('approvals')}>
+            <button className="link-btn" onClick={() => navigate('todo', 'approvals')}>
               See all {pending.length} waiting →
             </button>
           )}

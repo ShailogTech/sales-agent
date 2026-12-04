@@ -7,7 +7,8 @@ import type { PageKey } from './types';
  * links can deep-link into a tab or settings section.
  */
 
-const PAGES: PageKey[] = ['home', 'approvals', 'replies', 'tasks', 'leads', 'activity', 'assistant', 'warmup', 'mail', 'settings'];
+const PAGES: PageKey[] = ['home', 'todo', 'leads', 'activity', 'assistant', 'warmup', 'mail', 'settings'];
+const LEGACY_TODO_TABS = new Set(['approvals', 'replies', 'tasks']);
 
 export interface Route {
   page: PageKey;
@@ -16,6 +17,7 @@ export interface Route {
 
 export function parseHash(hash = window.location.hash): Route {
   const [page = '', sub = ''] = hash.replace(/^#\/?/, '').split('/');
+  if (LEGACY_TODO_TABS.has(page)) return { page: 'todo', sub: page };
   return PAGES.includes(page as PageKey) ? { page: page as PageKey, sub } : { page: 'home', sub: '' };
 }
 

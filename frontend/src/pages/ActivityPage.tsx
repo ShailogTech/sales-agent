@@ -53,7 +53,7 @@ export function ActivityPage() {
       title: 'You approve',
       text: 'Nothing is sent until you say yes. Approved emails go out from your mailbox.',
       count: `${waiting} waiting`,
-      onClick: () => navigate('approvals'),
+      onClick: () => navigate('todo', 'approvals'),
     },
   ];
 

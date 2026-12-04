@@ -13,10 +13,10 @@ import type { ChatMessage, OnboardingState } from '../lib/types';
 const QUICK = [
   'What needs my approval?',
   'Show me the latest leads',
-  'Find new leads now',
+  'Find new customers',
   'Approve all drafts',
   'Send the daily report',
-  'Pause the runs',
+  'Pause automatic searches',
 ];
 
 const CHAT_STEPS = ['Reading your request', 'Checking leads & drafts', 'Writing response'] as const;

@@ -64,7 +64,7 @@ export function HomePage() {
       id: 'stat-waiting',
       colSpan: 1,
       rowSpan: 1,
-      onClick: () => navigate('approvals'),
+      onClick: () => navigate('todo', 'approvals'),
       className: `stat-card bento-stat${waiting > 0 ? ' highlight' : ''}`,
       title: 'Waiting for you',
       content: (
@@ -79,7 +79,7 @@ export function HomePage() {
       id: 'stat-delivered',
       colSpan: 1,
       rowSpan: 1,
-      onClick: () => navigate('approvals'),
+      onClick: () => navigate('todo', 'approvals'),
       className: 'stat-card bento-stat',
       title: 'Emails delivered',
       content: <StatBody label="Emails delivered" value={drafts.data ? delivered : null} note="Sent from mailboxes" />,
@@ -93,7 +93,7 @@ export function HomePage() {
         <>
           <div className="panel-head">
             <h2 className="section-title">Waiting for your approval</h2>
-            <button className="link-btn" onClick={() => navigate('approvals')}>
+            <button className="link-btn" onClick={() => navigate('todo', 'approvals')}>
               Open Approvals →
             </button>
           </div>
@@ -257,15 +257,15 @@ function SetupChecklist() {
   if (!settings.data || !templates.data || !outreach) return null;
   const s = settings.data;
   const items: { done: boolean; label: string; hint: string; section: SettingsSection }[] = [
-    { done: !!s.company.name, label: 'Tell us about your business', hint: 'Name, website and what you sell', section: 'business' },
+    { done: !!s.company.name, label: 'Tell us what you sell', hint: 'Your business and services', section: 'business' },
     {
       done: s.targeting.countries.length + s.targeting.cities.length + s.targeting.industries.length > 0,
-      label: 'Choose who to find',
-      hint: 'Places and kinds of businesses',
+      label: 'Choose who to sell to',
+      hint: 'Kinds of businesses, cities and country',
       section: 'targeting',
     },
     { done: outreach.smtpConfigured, label: 'Connect your email', hint: 'So approved emails are delivered', section: 'email' },
-    { done: !!s.aiKey.apiKey, label: 'Add an AI key', hint: 'For research summaries and personal emails', section: 'advanced' },
+    { done: !!s.aiKey.apiKey || !!s.aiKey.builtinAvailable, label: 'Add your own AI key (optional)', hint: 'Built-in AI is ready — add your own key anytime', section: 'advanced' },
     { done: templates.data.length > 0, label: 'Write your email template', hint: 'The base every email starts from', section: 'templates' },
   ];
   const remaining = items.filter((i) => !i.done);

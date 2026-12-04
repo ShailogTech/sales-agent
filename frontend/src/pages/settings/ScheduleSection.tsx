@@ -37,18 +37,18 @@ export function ScheduleSection({ settings, onSaved }: { settings: SettingsState
   return (
     <section className="panel settings-panel" aria-labelledby="sec-schedule">
       <h2 id="sec-schedule" className="section-title">
-        Schedule & reports
+        How often to search
       </h2>
 
       <div className="settings-row">
         <div>
-          <strong>Autopilot</strong>
-          <small>Search for new companies automatically. Turn off to only search when you ask.</small>
+          <strong>Automatic search</strong>
+          <small>Search for new customers automatically. Turn off to only search when you click Find new customers.</small>
         </div>
         <Toggle
           checked={runs.enabled}
           onChange={(enabled) => form.setValue({ ...form.value, runs: { ...runs, enabled } })}
-          label="Autopilot"
+          label="Automatic search"
         />
       </div>
 

@@ -55,40 +55,12 @@ EMAIL_RE = re.compile(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}')
 # ------------------------------------------------------------------
 
 STEPS = [
-    ('company', True,
-     'First — what should I call your company? Just the name is perfect.',
-     'e.g. "Support Icon"'),
     ('services', True,
-     'Nice! What do you sell? A few words are enough — I use this to write '
-     'your outreach emails and pick the right leads.',
-     'e.g. "customer support outsourcing, ticket handling, live chat support"'),
-    ('website', True,
-     'What\'s your website? (I need it for the email signature and to never '
-     'pitch your own company by accident.)',
-     'e.g. "supporticon.com"'),
-    ('target', True,
-     'Who should I find for you?\n'
-     '• BUSINESSES that buy your services (clinics, SaaS companies, e-commerce…), or\n'
-     '• other AGENCIES / software shops you want project partnerships with?',
-     '"agencies" or "buyers" — one word is enough'),
-    ('countries', True,
-     'Which countries should I search? Name a few, or say "worldwide".',
-     'e.g. "US, UK, Germany" or "worldwide" or "India"'),
-    ('icp', False,
-     'Now the important one: describe your IDEAL CLIENT — industries, company '
-     'size, geography, any signals (funding, hiring, tools they use). Type it '
-     'out or attach a file. I\'ll use this to pick better leads and write '
-     'sharper emails. Or say "skip".',
-     'e.g. "e-commerce brands doing 100k+/mo, US, hiring CS agents" — or attach a file'),
-    ('ai_key', False,
-     'Optional: paste your AI provider API key so I can write smarter, '
-     'personalized outreach — or say "skip".',
-     'e.g. an OpenAI / Gemini key, or "skip"'),
-    ('email', False,
-     'Last one (optional): want outreach emails to actually SEND? Paste your '
-     'mailbox and app password like hello@yourdomain.com:apppassword — or say "skip". '
-     'You can also connect it later in Settings → Email Delivery.',
-     'hello@yourdomain.com:apppassword or "skip"'),
+     'What do you sell?',
+     'e.g. "web design and SEO for local businesses"'),
+    ('audience', True,
+     'Who do you sell to?',
+     'e.g. "dental clinics in Austin, Texas" or "SaaS startups in the UK and US"'),
 ]
 
 STEP_KEYS = [s[0] for s in STEPS]
@@ -312,67 +284,77 @@ def redact_for_history(text, step_key):
 # ICP step — freeform text (typed or uploaded file content)
 # ------------------------------------------------------------------
 
-def _extract_icp(text, settings):
-    """LLM extracts structure from the ideal-client description; anything
-    unparseable degrades to storing the raw notes (which still steer the
-    AI vetting + drafting prompts).  Returns (industries, countries)."""
-    industries, countries = [], []
+def _extract_audience_targeting(services_text, audience_text):
+    """Use AI to turn ("What do you sell?", "Who do you sell to?") into
+    (industries, cities, countries, icp_mode)."""
+    industries, cities, countries, icp_mode = [], [], [], 'buyer'
     try:
         from .ai import llm_available, llm_complete
-        if not llm_available():
-            return industries, countries
-        raw = llm_complete(
-            f'IDEAL CLIENT PROFILE (freeform):\n{text[:4000]}\n\n'
-            f'Extract structured targeting from it. Respond with ONLY minified JSON: '
-            f'{{"industries":["…"],"countries":["…"]}} — industries are SEARCH PHRASES '
-            f'(like "dental clinic", "SaaS startup", "e-commerce brand"); countries use '
-            f'full names (like "United States"). Empty lists when not stated. No markdown.',
-            system='You extract structured lead-targeting from freeform ICP descriptions.',
-            timeout=45) or ''
-        m = re.search(r'\{.*\}', raw.replace('```', ''), re.S)
-        data = json.loads(m.group(0)) if m else {}
-        industries = [str(i).strip()[:60] for i in (data.get('industries') or [])
-                      if str(i).strip()][:8]
-        countries = [str(c).strip() for c in (data.get('countries') or [])
-                     if str(c).strip()][:6]
+        if llm_available():
+            raw = llm_complete(
+                f'WHAT THEY SELL:\n{services_text[:1000]}\n\n'
+                f'WHO THEY SELL TO:\n{audience_text[:3000]}\n\n'
+                f'Turn these into search targeting. Respond with ONLY minified JSON: '
+                f'{{"industries":["..."],"cities":["..."],"countries":["..."],"icp_mode":"buyer|agency"}} — '
+                f'"industries" are concrete business types to search (e.g. "dental clinic", "SaaS startup"); '
+                f'"cities" are specific city names if mentioned; '
+                f'"countries" use full country names (e.g. "United States", "United Kingdom", "India"); '
+                f'"icp_mode" is "agency" only if they want to partner with agencies/dev shops, else "buyer". '
+                f'Empty lists if not stated. No markdown.',
+                system='You convert plain-language sales targeting into structured industries, cities, and countries.',
+                timeout=45,
+                temperature=0,
+            ) or ''
+            m = re.search(r'\{.*\}', raw.replace('```', ''), re.S)
+            data = json.loads(m.group(0)) if m else {}
+            industries = [str(i).strip()[:60] for i in (data.get('industries') or []) if str(i).strip()][:8]
+            cities = [str(c).strip()[:60] for c in (data.get('cities') or []) if str(c).strip()][:8]
+            countries = [str(c).strip() for c in (data.get('countries') or []) if str(c).strip()][:6]
+            if str(data.get('icp_mode') or '').strip().lower() == 'agency':
+                icp_mode = 'agency'
     except Exception:
         pass
-    return industries, countries
+    return industries, cities, countries, icp_mode
 
 
-def _apply_icp(text, settings):
-    """Store the raw ICP and merge LLM-extracted targeting into the settings.
-    Returns a human summary of what was captured."""
-    settings.icp_notes = text.strip()[:6000]
-    parsed_industries, parsed_countries = _extract_icp(text, settings)
+def _apply_audience(services_text, audience_text, settings):
+    """Store audience notes and populate target_industries, target_cities, target_countries."""
+    settings.icp_notes = audience_text.strip()[:6000]
+    parsed_industries, parsed_cities, parsed_countries, icp_mode = _extract_audience_targeting(
+        services_text, audience_text
+    )
 
-    # countries: only ADD when both sides name real regions we know
-    known_current = _parse_countries(settings.target_countries)
-    for c in parsed_countries:
-        mapped = _parse_countries(c)
-        for real in mapped:
-            if real not in known_current:
-                known_current.append(real)
-    if known_current:
-        settings.target_countries = ', '.join(known_current)
+    # Heuristic fallbacks when AI is unavailable or returned partial results
+    mapped_countries = []
+    country_sources = parsed_countries or re.split(r'[,;\n]|\b(?:in|and|from|across)\b', audience_text, flags=re.I)
+    for c in country_sources:
+        for real in _parse_countries(c):
+            if real not in mapped_countries:
+                mapped_countries.append(real)
+    if mapped_countries:
+        settings.target_countries = ', '.join(mapped_countries)
 
-    current_industries = [i.strip() for i in re.split(r'[,\n]', settings.target_industries) if i.strip()]
-    for ind in parsed_industries:
-        if ind.lower() not in {i.lower() for i in current_industries}:
-            current_industries.append(ind)
-    if current_industries:
-        settings.target_industries = ', '.join(current_industries)
+    if not parsed_industries:
+        parsed_industries = [
+            p.strip()[:60]
+            for p in re.split(r'[,;\n]|\bin\b|\band\b', audience_text, flags=re.I)
+            if p.strip() and p.strip().lower() not in COUNTRY_ALIASES and len(p.strip()) > 2
+        ][:4]
 
-    settings.save(update_fields=['icp_notes', 'target_countries',
-                                 'target_industries', 'updated_at'])
-    bits = []
     if parsed_industries:
-        bits.append('industries: ' + ', '.join(parsed_industries[:4]))
-    if parsed_countries:
-        bits.append('geography: ' + ', '.join(parsed_countries[:3]))
-    return ('Locked in your ideal client profile' +
-            (f' — {"; ".join(bits)}' if bits else
-             ' — I\'ll use these notes to steer lead vetting and every email')) + '.'
+        settings.target_industries = ', '.join(parsed_industries)
+    if parsed_cities:
+        settings.target_cities = ', '.join(parsed_cities)
+    if icp_mode == 'agency' or _parse_target(audience_text) == 'agency':
+        settings.icp_mode = 'agency'
+    else:
+        settings.icp_mode = 'buyer'
+
+    settings.save(update_fields=[
+        'icp_notes', 'target_countries', 'target_industries',
+        'target_cities', 'icp_mode', 'updated_at',
+    ])
+    return parsed_industries, parsed_cities, mapped_countries
 
 
 # ------------------------------------------------------------------
@@ -401,12 +383,12 @@ def _finish(settings, user):
     profile.is_active = True
     profile.save()
     return (
-        'That\'s everything — you\'re set up! 🎉 Here\'s what I\'ll do: discover '
-        f'{answers.get("target_mode", "buyer") == "agency" and "agency partners" or "buyer businesses"} '
-        f'in {settings.target_countries or "a worldwide sweep"}, draft the outreach emails, and wait '
-        'for your approval before anything sends. '
-        'From now on just tell me things in plain chat — "run a cycle", "approve the draft for <company>", '
-        '"switch to the backup profile", "pause the runs". Want me to run the first cycle now?'
+        'You\'re all set! Here\'s what I\'ll search for:\n'
+        f'• Businesses: {settings.target_industries or "matching buyers"}\n'
+        f'• Cities: {settings.target_cities or "any"}\n'
+        f'• Country: {settings.target_countries or "worldwide"}\n\n'
+        'Click "Find new customers" or tell me "find new customers" whenever you\'re ready to start. '
+        'You can also set how often to search in Settings → How often to search.'
     )
 
 
@@ -435,13 +417,13 @@ def onboarding_reply(text, user, settings=None):
         if getattr(user, 'role', '') not in ('owner', 'admin'):
             _save_state(user, done=True, kept_existing=True)
             return ('This workspace is already set up by the owner, so you can just start '
-                    'using it — ask me about leads, or say "run a cycle". The owner can '
+                    'using it — ask me about leads, or say "find new customers". The owner can '
                     'change the setup any time in Settings.')
         answer = re.sub(r'[\s.!]+$', '', lowered)
         if KEEP_RE.match(answer):
             _save_state(user, done=True, kept_existing=True)
             return ('Great — keeping the existing setup as is. Ask me anything about your '
-                    'leads, or say "run a cycle" to start.')
+                    'leads, or say "find new customers" to start.')
         if CHANGE_RE.match(answer):
             _save_state(user, started=True, step=0)
             return _question_message(0)
@@ -451,134 +433,25 @@ def onboarding_reply(text, user, settings=None):
         _save_state(user, started=True)
 
     # ---------------- per-step parsing ----------------
-    if key == 'company':
-        if re.match(r'^\s*(hi|hello|hey|vanakkam)\b', lowered) or text.strip().endswith('?'):
-            return 'Hi! Before anything else — what should I call your company? Just the name is perfect.'
-        name = _clean_name(text)
-        if len(name) < 2:
-            return 'Hmm, I didn\'t catch a name — what should I call your company?'
-        settings.company_name = name
-        settings.save(update_fields=['company_name', 'updated_at'])
-        answers['company'] = name
-        _save_state(user, step=1, answers=answers)
-        return _question_message(1, prefix=f'Nice to meet you, {name}! 👋 ')
-
     if key == 'services':
+        if re.match(r'^\s*(hi|hello|hey|vanakkam)\b', lowered) and len(text.split()) <= 2:
+            return _question_message(0, prefix='Hi! ')
         services = _parse_services(text)
         if not services:
-            return 'Give me at least one thing you sell — e.g. "customer support, ticket handling, live chat".'
+            return 'Tell me what you sell — e.g. "web design and SEO for local businesses".'
         settings.services = services
         settings.save(update_fields=['services', 'updated_at'])
         answers['services'] = services
-        _save_state(user, step=2, answers=answers)
-        return _question_message(2)
+        answers['services_raw'] = text.strip()
+        _save_state(user, step=1, answers=answers)
+        return _question_message(1, prefix='Got it! ')
 
-    if key == 'website':
-        domain = _parse_website(text)
-        if not domain:
-            return 'That doesn\'t look like a domain — try something like "yourcompany.com".'
-        settings.company_website = domain
-        settings.save(update_fields=['company_website', 'updated_at'])
-        answers['website'] = domain
-        _save_state(user, step=3, answers=answers)
-        return _question_message(3, prefix='Got it. ')
-
-    if key == 'target':
-        mode = _parse_target(text)
-        if mode is None:
-            return ('Is it businesses that BUY what you sell, or other agencies to partner with? '
-                    'Say "buyers" or "agencies".')
-        settings.icp_mode = mode
-        settings.save(update_fields=['icp_mode', 'updated_at'])
-        answers['target_mode'] = mode
-        _save_state(user, step=4, answers=answers)
-        label = ('other agencies and software shops — partnership mode 🔓'
-                 if mode == 'agency' else 'businesses that buy what you sell')
-        return (f'Understood — I\'ll hunt {label}. '
-                + _question_message(4).replace('\n', ' ', 1).lstrip())
-
-    if key == 'countries':
-        countries = _parse_countries(text)
-        if not countries and not any(w in lowered for w in WORLDWIDE_WORDS):
-            return ('I couldn\'t map any country names in that — try "US, UK, Germany", '
-                    '"India" or just "worldwide".')
-        settings.target_countries = ', '.join(countries)
-        settings.save(update_fields=['target_countries', 'updated_at'])
-        answers['countries'] = countries or ['worldwide']
-        _save_state(user, step=5, answers=answers)
-        if countries:
-            return _question_message(5, prefix=f'Locked: {", ".join(countries)}. ')
-        return _question_message(5, prefix='Worldwide sweep it is — the whole rotation. ')
-
-    if key == 'icp':
-        if lowered in SKIP_WORDS or len(text.strip()) < 8:
-            answers['icp'] = 'skipped'
-            _save_state(user, step=6, answers=answers)
-            return _question_message(6, prefix='No problem — I\'ll keep the default targeting. ')
-        summary = _apply_icp(text, settings)
-        answers['icp'] = 'set'
-        _save_state(user, step=6, answers=answers)
-        return _question_message(6, prefix=summary + ' ')
-
-    if key == 'ai_key':
-        api_key = '' if lowered in SKIP_WORDS else _extract_key(text)
-        if api_key.startswith('sk-ant-'):
-            return ('That looks like an Anthropic (Claude) key — Anthropic is not supported '
-                    'here, so I haven\'t saved it. Paste a key from one of: '
-                    + ', '.join(SUPPORTED_PROVIDERS) + ' — or say "skip".')
-        if api_key:
-            provider = _provider_for_key(api_key)
-            fields = ['ai_key', 'updated_at']
-            settings.ai_key = api_key
-            if provider:
-                settings.ai_provider = provider
-                fields.append('ai_provider')
-            settings.save(update_fields=fields)
-            if not provider:
-                answers['ai_key'] = 'needs_provider'
-                _save_state(user, step=6, answers=answers)
-                return ('Key saved 🔑 — but I can\'t tell which provider it belongs to, and '
-                        'I won\'t guess. Which provider is it? Supported: '
-                        + ', '.join(SUPPORTED_PROVIDERS) + '. (Or say "skip".)')
-            answers['ai_key'] = 'set'
-            _save_state(user, step=7, answers=answers)
-            # name the provider: an 'sk-' key could be OpenAI or DeepSeek, and the
-            # user is the only one who can tell us which host may see their key
-            return _question_message(
-                7,
-                prefix=f'Key saved 🔑 — I\'ll use it with {provider}. (If it belongs to a '
-                       f'different provider, change that in Settings → Advanced.) ')
-        if answers.get('ai_key') == 'needs_provider' and lowered not in SKIP_WORDS:
-            provider = _provider_from_name(text)
-            if provider:
-                settings.ai_provider = provider
-                settings.save(update_fields=['ai_provider', 'updated_at'])
-                answers['ai_key'] = 'set'
-                _save_state(user, step=7, answers=answers)
-                return _question_message(7, prefix=f'Got it — {provider}. ')
-            return ('Which provider is that key from? Supported: '
-                    + ', '.join(SUPPORTED_PROVIDERS) + '. (Or say "skip".)')
-        answers['ai_key'] = 'skipped'
-        _save_state(user, step=7, answers=answers)
-        return _question_message(7, prefix='No problem, template mode works fine. ')
-
-    if key == 'email':
-        if lowered not in SKIP_WORDS:
-            email, password = _parse_mailbox(text)
-            if email and password:
-                from .mailer import connect_mailbox
-                provider = 'gmail' if re.search(r'@(gmail|googlemail)\.', email) else 'zoho'
-                result = connect_mailbox(provider, email, password)
-                if result.get('ok'):
-                    answers['email'] = email
-                    _save_state(user, step=len(STEPS), answers=answers)
-                    return _finish(settings, user)
-                return (f'Couldn\'t log in to that mailbox ({result.get("message")}) — '
-                        'try again with the address and APP password '
-                        '(hello@yourdomain.com:apppassword), or say "skip".')
-            return ('I need both the address and the password together, like '
-                    'hello@yourdomain.com:apppassword — or say "skip".')
-        answers['email'] = 'skipped'
+    if key == 'audience':
+        if len(text.strip()) < 3:
+            return 'Tell me who you sell to — e.g. "dental clinics in Austin, Texas" or "SaaS startups in the UK".'
+        services_raw = answers.get('services_raw') or ', '.join(settings.services or [])
+        _apply_audience(services_raw, text, settings)
+        answers['audience'] = text.strip()
         _save_state(user, step=len(STEPS), answers=answers)
         return _finish(settings, user)
 

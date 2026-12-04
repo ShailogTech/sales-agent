@@ -66,7 +66,7 @@ export function LeadDrawer({
       onClose={onClose}
       footer={
         waiting ? (
-          <button className="btn btn-primary" onClick={() => navigate('approvals')}>
+          <button className="btn btn-primary" onClick={() => navigate('todo', 'approvals')}>
             Review the waiting email
           </button>
         ) : (

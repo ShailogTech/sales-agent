@@ -46,7 +46,29 @@ class RoutingTests(TenantTestCase):
 
     def test_no_key_not_available(self):
         self._settings('Gemini', key='')
-        self.assertFalse(ai.llm_available())
+        with mock.patch.dict(os.environ, {'BUILTIN_AI_KEY': '', 'GEMINI_API_KEY': '', 'OPENAI_API_KEY': ''}):
+            self.assertFalse(ai.llm_available())
+
+    def test_builtin_ai_used_when_no_workspace_key(self):
+        self._settings('OpenAI', key='')
+        resp = mock.Mock(status_code=200)
+        resp.json.return_value = {'choices': [{'message': {'content': 'builtin-ok'}}]}
+        with mock.patch.dict(os.environ, {'BUILTIN_AI_KEY': 'AIza-builtin', 'BUILTIN_AI_PROVIDER': 'Gemini'}):
+            self.assertTrue(ai.llm_available())
+            self.assertTrue(ai.has_builtin_ai())
+            with mock.patch('core.ai.requests.post', return_value=resp) as post:
+                self.assertEqual(ai.llm_complete('hi'), 'builtin-ok')
+        self.assertIn('generativelanguage.googleapis.com', post.call_args.args[0])
+
+    def test_workspace_key_overrides_builtin_ai(self):
+        self._settings('OpenAI', key='sk-company-key')
+        resp = mock.Mock(status_code=200)
+        resp.json.return_value = {'choices': [{'message': {'content': 'own-ok'}}]}
+        with mock.patch.dict(os.environ, {'BUILTIN_AI_KEY': 'AIza-builtin', 'BUILTIN_AI_PROVIDER': 'Gemini'}):
+            with mock.patch('core.ai.requests.post', return_value=resp) as post:
+                self.assertEqual(ai.llm_complete('hi'), 'own-ok')
+        self.assertIn('api.openai.com', post.call_args.args[0])
+        self.assertEqual(post.call_args.kwargs['headers']['Authorization'], 'Bearer sk-company-key')
 
     def test_model_for_rejects_foreign_family(self):
         self.assertEqual(ai.model_for('gemini', 'GLM-4.6'), ai.DEFAULT_MODELS['gemini'])

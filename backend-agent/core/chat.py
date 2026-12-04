@@ -18,7 +18,8 @@ import logging
 import re
 
 from .ai import llm_available, llm_complete
-from .models import AgentConfig, AppSettings, EmailDraft, Lead, Potential, Reply
+from .models import (AgentConfig, AppSettings, ChatMessage, EmailDraft, Lead, Mailbox,
+                     OutreachTask, PipelineRun, Potential, Reply, WhatsAppMessage)
 
 log = logging.getLogger(__name__)
 
@@ -123,47 +124,90 @@ def _responder_config():
     return AgentConfig.objects.filter(agent='responder').first()
 
 
-def _llm_reply(text, turn=0):
+def _workspace_snapshot():
+    """Compact live workspace state (targeting, schedule, mailboxes, outbox, tasks)."""
+    from . import outbox
+    s = AppSettings.load()
+    now = outbox.timezone.now()
+    mbs = list(Mailbox.objects.all())
+    mb_lines = []
+    for mb in mbs:
+        state = 'paused' if outbox.is_paused(mb, now) else ('active' if mb.is_active else 'inactive')
+        reason = f' ({mb.paused_reason})' if state == 'paused' and mb.paused_reason else ''
+        mb_lines.append(f'{mb.from_email or mb.smtp_user}: {state}{reason}')
+    queued = EmailDraft.objects.filter(status=EmailDraft.Statuses.QUEUED).count()
+    open_tasks = OutreachTask.objects.filter(status='open').count()
+    wa_drafts = WhatsAppMessage.objects.filter(status='draft').count()
+    last_run = PipelineRun.objects.order_by('-id').first()
+    last_run_str = (
+        f'Search #{last_run.id} ({last_run.leads_created} leads, {last_run.replies_created} drafts)'
+        if last_run else 'none yet'
+    )
+    sched = f'automatic ({s.run_frequency})' if s.runs_enabled else 'manual only'
+    return (
+        'WORKSPACE STATE:\n'
+        f'Targeting: industries={s.target_industries or "default"} | '
+        f'cities={s.target_cities or "any"} | countries={s.target_countries or "worldwide"} | mode={s.icp_mode or "buyer"}\n'
+        f'Search schedule: {sched} | Last search: {last_run_str}\n'
+        f'Mailboxes ({len(mbs)}): {", ".join(mb_lines) if mb_lines else "none connected"}\n'
+        f'Outbox queued: {queued} | Open manual tasks: {open_tasks} | Pending WhatsApp approvals: {wa_drafts}'
+    )
+
+
+def _recent_history(user, current_text, limit=10):
+    """Prior conversation turns for multi-turn LLM context."""
+    if user is None or getattr(user, 'is_anonymous', True):
+        return []
+    rows = list(ChatMessage.objects.filter(user=user).order_by('-id')[:limit + 1])
+    rows.reverse()
+    # views.chat saves the incoming user_msg before calling responder_reply; drop it so it isn't sent twice
+    if rows and rows[-1].role == 'user' and rows[-1].text == current_text:
+        rows = rows[:-1]
+    return [{'role': r.role, 'content': r.text} for r in rows[-limit:]]
+
+
+def _llm_reply(text, turn=0, user=None):
     """Generate a Responder answer via the configured LLM provider."""
+    from .guide import PRODUCT_KB
     cfg = _responder_config()
     settings = AppSettings.load()
 
     system = (cfg.system_prompt if cfg and cfg.system_prompt else
-              'You are the Responder — the friendly chat assistant of the '
-              f'{settings.company_name or "Shailog Technologies"} marketing & sales team.')
+              'You are the Chatbot assistant for the '
+              f'{settings.company_name or "WarmPulse"} workspace.')
     negative = cfg.negative_prompt if cfg else ''
 
     style = (
-        'Sound like a real friendly human chatting on WhatsApp, not a corporate bot: '
-        'short replies (1-4 sentences unless they ask for detail), contractions, zero '
-        'stiff marketing tone. NEVER use markdown — no **bold**, no headings, no lists '
-        'with * or -; plain text only (a simple "•" line is fine when listing a few items). '
-        'Never start the reply with "REPLY:" or similar labels. '
+        'Answer any question the owner asks clearly, accurately, and naturally like a helpful '
+        'teammate. Keep replies concise unless they ask for detail, use plain text (no **bold** '
+        'or # headings; simple "•" bullets are fine when listing items). '
+        'Never start with "REPLY:" or similar labels. '
         'CRITICAL HONESTY RULE: this reply is CONVERSATIONAL ONLY — you have NOT executed '
-        'anything. Never say you changed, updated, saved, set or sent anything (settings, '
-        'recipients, keys, emails, profiles). If the user asks you to change a setting or '
-        'perform an operation, either it already happened via the action layer before this '
-        'reply (then confirm from the result you were given) or say exactly HOW to do it '
-        '(the phrasing that triggers the action, or Settings). Never invent success. '
-        f'{LANGUAGE_RULES[detect_language_style(text)]} '
-        'You have live CRM data below — mention specific leads/drafts when it genuinely '
-        'helps, but don\'t dump stats in every answer.'
+        'anything. Never claim you changed, saved, or sent anything unless the action layer '
+        'already did it before this reply. If they want to trigger an action, tell them the exact '
+        'command or where to click. '
+        f'{LANGUAGE_RULES[detect_language_style(text)]}'
     )
-    system = f'{system}\n\nSTYLE RULES: {style}'
+    system = (
+        f'{system}\n\nSTYLE RULES: {style}\n\n'
+        f'PRODUCT GUIDE (use this to answer "how do I..." questions):\n{PRODUCT_KB[:3500]}'
+    )
 
     crm_context = _crm_snapshot()
+    ws_context = _workspace_snapshot()
+    history = _recent_history(user, text)
 
     prompt = (
-        f'{crm_context}\n\n'
+        f'{crm_context}\n\n{ws_context}\n\n'
         f'Company: {settings.company_name or "the team"}\n'
-        f'Services: {", ".join(settings.services or []) or "custom SaaS platform & mobile app engineering"}\n\n'
+        f'Services: {", ".join(settings.services or []) or "not set yet"}\n\n'
         f'{("RULES TO AVOID: " + negative + chr(10)) if negative else ""}'
-        f'USER MESSAGE: {text}\n\n'
+        f'OWNER QUESTION: {text}\n\n'
         f'Respond in the user\'s own language and style (see STYLE RULES).'
     )
 
     model = cfg.model if cfg else ''
-    result = llm_complete(prompt, system=system, model=model)
+    result = llm_complete(prompt, system=system, model=model, history=history)
     if result:
         return _humanize(result)
 
@@ -274,7 +318,7 @@ def responder_reply(text, turn=0, user=None):
 
     if llm_available():
         try:
-            result = _llm_reply(text, turn)
+            result = _llm_reply(text, turn, user=user)
             if result:
                 return result
         except Exception as exc:

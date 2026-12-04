@@ -67,11 +67,12 @@ export function AdvancedSection({ settings, onSaved }: { settings: SettingsState
           AI
         </h2>
         <p className="panel-note">
-          The AI reads each lead's website, writes the company summary and personalises every email. Without a key,
-          your template is used as-is.
+          {settings.aiKey.builtinAvailable
+            ? 'The built-in AI is already set up. You can optionally paste your own key below to replace it.'
+            : "The AI reads each lead's website, writes the company summary and personalises every email. You can optionally paste your own key below."}
         </p>
         <div className="settings-grid">
-          <Field label="AI provider">
+          <Field label="AI provider (optional)">
             <GlideSelect
               ariaLabel="AI provider"
               size="lg"
@@ -80,13 +81,22 @@ export function AdvancedSection({ settings, onSaved }: { settings: SettingsState
               options={[...AI_PROVIDERS]}
             />
           </Field>
-          <Field label="API key" hint={storedKey ? `Saved (${storedKey}). Leave blank to keep it.` : 'No key saved yet.'}>
+          <Field
+            label="API key (optional)"
+            hint={
+              storedKey
+                ? `Saved (${storedKey}). Replaces the built-in AI. Leave blank to keep it.`
+                : settings.aiKey.builtinAvailable
+                  ? 'Optional — the built-in AI is already set up. Paste your own key to replace it.'
+                  : 'Optional — no own key saved yet.'
+            }
+          >
             <span className="input-with-action">
               <input
                 type={showKey ? 'text' : 'password'}
                 value={v.apiKey}
                 onChange={(e) => set({ apiKey: e.target.value })}
-                placeholder={storedKey ? 'Type a new key to replace it' : 'Paste your key'}
+                placeholder={storedKey ? 'Type a new key to replace it' : 'Paste your own key (optional)'}
                 autoComplete="off"
                 spellCheck={false}
               />

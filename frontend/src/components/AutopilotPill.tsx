@@ -19,18 +19,18 @@ export function useAutopilotSummary(demo = false): { tone: Tone; label: string; 
   if (pipeline.cycleRunning)
     return { tone: 'accent', label: 'Searching now', detail: 'Finding and researching new companies.', pulse: true };
   if (!pipeline.autopilot)
-    return { tone: 'gray', label: 'Autopilot paused', detail: 'Searches only run when you start one.', pulse: false };
+    return { tone: 'gray', label: 'Manual search', detail: 'Searches only run when you click Find new customers.', pulse: false };
   if (!pipeline.workerOnline)
     return {
       tone: 'warn',
-      label: 'Autopilot on',
+      label: 'Auto-search on',
       detail: 'The background scheduler is not running, so automatic searches are on hold.',
       pulse: false,
     };
   const next = pipeline.nextRunInMinutes;
   return {
     tone: 'success',
-    label: 'Autopilot on',
+    label: 'Auto-search on',
     detail: `Searches ${FREQUENCY_LABEL[pipeline.frequency]}${next != null ? ` · next in ${next} min` : ' · starting soon'}`,
     pulse: true,
   };
