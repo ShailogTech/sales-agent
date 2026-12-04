@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { GlideSelect } from '../components/GlideSelect';
-import { GlassBackdrop } from '../components/Lightfall';
 import { resendVerification, scrapeCompanyDetails, signup } from '../lib/api';
 import type { BillingInterval } from '../lib/api';
 import { TIERS } from '../marketing/pricing';
@@ -107,8 +106,7 @@ export function SignupPage({ onSignedUp, onHome, onSignIn }: { onSignedUp: () =>
 
   if (sent) {
     return (
-      <div className="login-wrap">
-        <GlassBackdrop />
+      <div className="login-wrap login-wrap-light">
         <div className="panel login-card login-card-center" role="status">
           <img src="/warmpulse-logo.svg" alt="WarmPulse" className="login-logo" />
           <strong className="login-headline">Verify your email</strong>
@@ -129,114 +127,125 @@ export function SignupPage({ onSignedUp, onHome, onSignIn }: { onSignedUp: () =>
 
   const err = (k: string) => fields[k] && <small className="login-error" role="alert">{fields[k]}</small>;
   return (
-    <div className="login-wrap">
-      <GlassBackdrop />
-      <button type="button" className="login-home" onClick={onHome}>
-        ← Back to home
-      </button>
-      <form className="panel login-card" onSubmit={submit} noValidate>
-        <img src="/warmpulse-logo.svg" alt="WarmPulse" className="login-logo" />
-        <div className="login-title">
-          <strong>Start your workspace</strong>
-          <small>Create your account, then pick how to pay. 10 bonus days on your first payment.</small>
-        </div>
-        <label className="login-field">
-          <span>Company</span>
-          <input value={company} onChange={(e) => setCompany(e.target.value)} autoComplete="organization" required autoFocus />
-          {err('company')}
-        </label>
-        <label className="login-field">
-          <span>Website (optional)</span>
-          <div className="login-fetch">
-            <input
-              value={website}
-              onChange={(e) => {
-                setWebsite(e.target.value);
-                setFetchError('');
-              }}
-              placeholder="yourcompany.com"
-              inputMode="url"
-              autoComplete="url"
-            />
-            <button
-              type="button"
-              className="btn"
-              onClick={() => void fetchDetails()}
-              disabled={fetching || !website.trim()}
-            >
-              {fetching ? 'Fetching…' : 'Fetch details'}
-            </button>
+    <div className="login-wrap login-wrap-light login-wrap-full">
+      <form className="signup-full-frame" onSubmit={submit} noValidate>
+        <div className="signup-header">
+          <div className="signup-header-left">
+            <img src="/warmpulse-logo.svg" alt="WarmPulse" className="login-logo" />
+            <div className="login-title">
+              <strong>Start your workspace</strong>
+              <small>Create your account, then pick how to pay. 10 bonus days on your first payment.</small>
+            </div>
           </div>
-          <small className="login-footnote">Fetch reads your homepage to fill the company name.</small>
-          {fetchError && (
-            <small className="login-error" role="alert">
-              {fetchError}
+          <button type="button" className="login-home signup-back-btn" onClick={onHome}>
+            ← Back to home
+          </button>
+        </div>
+        <div className="signup-grid">
+          <div className="signup-col">
+            <label className="login-field">
+              <span>Company</span>
+              <input value={company} onChange={(e) => setCompany(e.target.value)} autoComplete="organization" required autoFocus />
+              {err('company')}
+            </label>
+            <label className="login-field">
+              <span>Website (optional)</span>
+              <div className="login-fetch">
+                <input
+                  value={website}
+                  onChange={(e) => {
+                    setWebsite(e.target.value);
+                    setFetchError('');
+                  }}
+                  placeholder="yourcompany.com"
+                  inputMode="url"
+                  autoComplete="url"
+                />
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => void fetchDetails()}
+                  disabled={fetching || !website.trim()}
+                >
+                  {fetching ? 'Fetching…' : 'Fetch details'}
+                </button>
+              </div>
+              <small className="login-footnote">Fetch reads your homepage to fill the company name.</small>
+              {fetchError && (
+                <small className="login-error" role="alert">
+                  {fetchError}
+                </small>
+              )}
+            </label>
+            <label className="login-field">
+              <span>Your name</span>
+              <input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" required />
+              {err('name')}
+            </label>
+            <label className="login-field">
+              <span>Work email</span>
+              <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required />
+              {err('email')}
+            </label>
+          </div>
+          <div className="signup-col">
+            <label className="login-field">
+              <span>Password</span>
+              <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" required />
+              <ul className="pw-rules" aria-label="Password requirements">
+                {PW_RULES.map((r) => (
+                  <li key={r.label} className={password && r.met(password) ? 'pass' : 'fail'}>
+                    {r.label}
+                  </li>
+                ))}
+              </ul>
+              {err('password')}
+            </label>
+            <div className="login-field">
+              <span>Country</span>
+              <GlideSelect
+                ariaLabel="Country"
+                size="lg"
+                value={country}
+                onChange={(v) => setCountry(v)}
+                options={COUNTRIES.map(([c, n]) => ({ value: c, label: n }))}
+              />
+            </div>
+            <div className="signup-row-2">
+              <div className="login-field">
+                <span>Plan</span>
+                <GlideSelect
+                  ariaLabel="Plan"
+                  size="lg"
+                  value={plan}
+                  onChange={(v) => setPlan(v)}
+                  options={TIERS.map((t) => ({ value: t.id, label: t.name }))}
+                />
+              </div>
+              <div className="login-field">
+                <span>Billing</span>
+                <GlideSelect
+                  ariaLabel="Billing"
+                  size="lg"
+                  value={interval}
+                  onChange={(v) => setInterval_(v as BillingInterval)}
+                  options={[
+                    { value: 'month', label: 'Monthly' },
+                    { value: 'year', label: 'Yearly' },
+                  ]}
+                />
+              </div>
+            </div>
+            {error && <p className="login-error" role="alert">{error}</p>}
+            <button className="btn btn-primary login-submit" type="submit" disabled={busy || !ready}>
+              {busy ? 'Creating…' : 'Create account'}
+            </button>
+            <small className="login-footnote signup-signin-note">
+              Already have an account?{' '}
+              <button type="button" className="link-btn" onClick={onSignIn}>Sign in</button>
             </small>
-          )}
-        </label>
-        <label className="login-field">
-          <span>Your name</span>
-          <input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" required />
-          {err('name')}
-        </label>
-        <label className="login-field">
-          <span>Work email</span>
-          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required />
-          {err('email')}
-        </label>
-        <label className="login-field">
-          <span>Password</span>
-          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" required />
-          <ul className="pw-rules" aria-label="Password requirements">
-            {PW_RULES.map((r) => (
-              <li key={r.label} className={password && r.met(password) ? 'pass' : 'fail'}>
-                {r.label}
-              </li>
-            ))}
-          </ul>
-          {err('password')}
-        </label>
-        <div className="login-field">
-          <span>Country</span>
-          <GlideSelect
-            ariaLabel="Country"
-            size="lg"
-            value={country}
-            onChange={(v) => setCountry(v)}
-            options={COUNTRIES.map(([c, n]) => ({ value: c, label: n }))}
-          />
+          </div>
         </div>
-        <div className="login-field">
-          <span>Plan</span>
-          <GlideSelect
-            ariaLabel="Plan"
-            size="lg"
-            value={plan}
-            onChange={(v) => setPlan(v)}
-            options={TIERS.map((t) => ({ value: t.id, label: t.name }))}
-          />
-        </div>
-        <div className="login-field">
-          <span>Billing</span>
-          <GlideSelect
-            ariaLabel="Billing"
-            size="lg"
-            value={interval}
-            onChange={(v) => setInterval_(v as BillingInterval)}
-            options={[
-              { value: 'month', label: 'Monthly' },
-              { value: 'year', label: 'Yearly' },
-            ]}
-          />
-        </div>
-        {error && <p className="login-error" role="alert">{error}</p>}
-        <button className="btn btn-primary login-submit" type="submit" disabled={busy || !ready}>
-          {busy ? 'Creating…' : 'Create account'}
-        </button>
-        <small className="login-footnote">
-          Already have an account?{' '}
-          <button type="button" className="link-btn" onClick={onSignIn}>Sign in</button>
-        </small>
       </form>
     </div>
   );
