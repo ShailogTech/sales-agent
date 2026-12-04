@@ -386,7 +386,6 @@ function Shell({ demo, onSignOut }: { demo: boolean; onSignOut: () => void }) {
 
   return (
     <div className="app-shell">
-      <GlassBackdrop />
       {/* a button, not #main: the hash router would read that as an unknown page and bounce to Home */}
       <button type="button" className="skip-link" onClick={() => document.getElementById('main')?.focus()}>
         Skip to content

@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { GlassBackdrop } from '../components/Lightfall';
 import { login } from '../lib/api';
 import { googlePopupIdToken, isFirebaseConfigured } from '../lib/firebase';
 import { verifyGoogleToken } from '../lib/api';
@@ -27,8 +26,7 @@ export function LoginPage({ onLoggedIn, onHome }: { onLoggedIn: () => void; onHo
   };
 
   return (
-    <div className="login-wrap">
-      <GlassBackdrop />
+    <div className="login-wrap login-wrap-light">
       {onHome && (
         <button type="button" className="login-home" onClick={onHome}>
           ← Back to home
