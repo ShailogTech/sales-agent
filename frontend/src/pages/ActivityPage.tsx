@@ -132,7 +132,7 @@ export function ActivityPage() {
             itemClassName="run-item"
             getItemKey={(r) => r.id}
             animation="pop"
-            theme="dark"
+            theme="light"
             frame={false}
             width="100%"
             maxHeight={520}

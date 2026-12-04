@@ -131,7 +131,7 @@ export function HomePage() {
               getItemKey={(l) => l.id}
               onItemSelect={(l) => setOpenLead(l)}
               animation="pop"
-              theme="dark"
+              theme="light"
               frame={false}
               width="100%"
               maxHeight={360}
@@ -175,7 +175,7 @@ export function HomePage() {
         flexibleRows
         gap={14}
         radius={18}
-        theme="dark"
+        theme="light"
         glowColor="#fb923c"
         enableBorderGlow
         enableSpotlight
@@ -291,7 +291,7 @@ function SetupChecklist() {
           if (!i.done) navigate('settings', i.section);
         }}
         animation="slide"
-        theme="dark"
+        theme="light"
         frame={false}
         width="100%"
         maxHeight="none"

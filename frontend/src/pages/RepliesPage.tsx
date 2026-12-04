@@ -158,7 +158,7 @@ export function RepliesPage({ embedded = false }: { embedded?: boolean }) {
           itemClassName={(r) => `reply-card${r.needsAttention ? ' needs-you' : ''}`}
           getItemKey={(r) => `${r.id}-${r.handled}-${r.answer?.status ?? ''}`}
           animation="pop"
-          theme="dark"
+          theme="light"
           frame={false}
           width="100%"
           maxHeight="none"

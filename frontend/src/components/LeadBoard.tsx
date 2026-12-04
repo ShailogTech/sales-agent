@@ -63,7 +63,7 @@ export function LeadBoard({
                   getItemKey={(l) => l.id}
                   onItemSelect={(l) => onOpen(l)}
                   animation="pop"
-                  theme="dark"
+                  theme="light"
                   frame={false}
                   width="100%"
                   maxHeight={460}

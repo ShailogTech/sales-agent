@@ -179,7 +179,7 @@ export function ApprovalQueue({ limit }: { limit?: number }) {
             itemClassName={(d) => `queue-card${selected.has(d.id) ? ' selected' : ''}`}
             getItemKey={(d) => d.id}
             animation="pop"
-            theme="dark"
+            theme="light"
             frame={false}
             width="100%"
             maxHeight="none"
@@ -292,7 +292,7 @@ function ProcessedList({
         getItemKey={(d) => d.id}
         onItemSelect={(d) => onOpen(d)}
         animation="pop"
-        theme="dark"
+        theme="light"
         frame={false}
         width="100%"
         maxHeight={380}

@@ -52,7 +52,7 @@ export function TasksPage({ embedded = false }: { embedded?: boolean }) {
           itemClassName="task-card-item"
           getItemKey={(t) => t.id}
           animation="pop"
-          theme="dark"
+          theme="light"
           frame={false}
           width="100%"
           maxHeight="none"
