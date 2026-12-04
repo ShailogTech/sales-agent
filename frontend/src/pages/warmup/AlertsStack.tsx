@@ -38,7 +38,7 @@ export function AlertsStack({ alerts }: { alerts: WarmupAlertsResponse }) {
       itemClassName={(a) => `warmup-alert sev-${severityFor(a.kind)}${a.read_at ? '' : ' unread'}`}
       getItemKey={(a) => a.id}
       animation="slide"
-      theme="dark"
+      theme="light"
       frame={false}
       width="100%"
       maxHeight={320}

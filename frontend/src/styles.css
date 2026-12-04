@@ -21,10 +21,10 @@
   --input-bg: #ffffff;
   --input-border: #d9d3c9;
 
-  /* text on light canvas */
-  --text: #1f1b16;
-  --text-2: #5c564d;
-  --text-3: #6b6459;
+  /* text on light canvas — crisp black */
+  --text: #111111;
+  --text-2: #33302c;
+  --text-3: #524d46;
 
   /* borders */
   --border: #e3dfd7;
@@ -58,17 +58,17 @@
   --chrome: rgba(255, 255, 255, 0.88);
   --chrome-2: rgba(31, 27, 22, 0.05);
   --chrome-border: #e3dfd7;
-  --chrome-text: #1f1b16;
-  --chrome-text-2: #5c564d;
-  --chrome-text-3: #6b6459;
+  --chrome-text: #111111;
+  --chrome-text-2: #33302c;
+  --chrome-text-3: #524d46;
 
   /* light telemetry canvas */
   --canvas: #fffaf5;
   --canvas-card: rgba(255, 255, 255, 0.9);
   --canvas-border: #e3dfd7;
   --canvas-line: #edeae3;
-  --canvas-text: #1f1b16;
-  --canvas-text-2: #5c564d;
+  --canvas-text: #111111;
+  --canvas-text-2: #33302c;
 
   /* focus rings */
   --ring: 0 0 0 3px rgba(249, 115, 22, 0.24);
@@ -1771,7 +1771,7 @@ input[type='radio'] {
   display: grid;
   place-items: center;
   padding: 24px;
-  background: #07060a;
+  background: var(--bg);
 }
 
 /* content stays above the aurora backdrop (positioned elements paint over
@@ -5707,7 +5707,7 @@ img, video, svg { max-width: 100%; }
 
 .magic-bento__card.bento-stat.stat-card.highlight {
   background:
-    linear-gradient(155deg, rgba(249, 115, 22, 0.24) 0%, rgba(28, 22, 30, 0.62) 72%),
+    linear-gradient(155deg, rgba(249, 115, 22, 0.16) 0%, rgba(255, 247, 237, 0.88) 72%),
     var(--mb-surface);
 }
 
@@ -5717,7 +5717,7 @@ img, video, svg { max-width: 100%; }
 
 .magic-bento__card.pf-kpi.bento-stat.highlight {
   background:
-    linear-gradient(155deg, rgba(249, 115, 22, 0.22) 0%, rgba(28, 22, 30, 0.62) 72%),
+    linear-gradient(155deg, rgba(249, 115, 22, 0.16) 0%, rgba(255, 247, 237, 0.88) 72%),
     var(--mb-surface);
 }
 

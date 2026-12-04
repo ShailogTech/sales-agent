@@ -106,7 +106,7 @@ export function MailboxRows({
         getItemKey={(m) => m.id}
         onItemSelect={(m) => setDetailId(m.id)}
         animation="pop"
-        theme="dark"
+        theme="light"
         frame={false}
         width="100%"
         maxHeight="none"
