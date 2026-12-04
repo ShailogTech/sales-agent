@@ -8,7 +8,8 @@ import type { PageKey } from './types';
  * and the nginx gateway both fall back to /index.html for unknown paths.
  */
 
-const PAGES: PageKey[] = ['home', 'approvals', 'replies', 'tasks', 'leads', 'activity', 'assistant', 'warmup', 'mail', 'settings'];
+const PAGES: PageKey[] = ['home', 'todo', 'leads', 'activity', 'assistant', 'warmup', 'mail', 'settings'];
+const LEGACY_TODO_TABS = new Set(['approvals', 'replies', 'tasks']);
 
 export interface Route {
   page: PageKey;
@@ -17,6 +18,7 @@ export interface Route {
 
 export function parseRoute(pathname = window.location.pathname): Route {
   const [page = '', sub = ''] = pathname.replace(/^\//, '').split('/');
+  if (LEGACY_TODO_TABS.has(page)) return { page: 'todo', sub: page };
   return PAGES.includes(page as PageKey) ? { page: page as PageKey, sub } : { page: 'home', sub: '' };
 }
 

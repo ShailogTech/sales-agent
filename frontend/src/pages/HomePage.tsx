@@ -64,7 +64,7 @@ export function HomePage() {
       id: 'stat-waiting',
       colSpan: 1,
       rowSpan: 1,
-      onClick: () => navigate('approvals'),
+      onClick: () => navigate('todo', 'approvals'),
       className: `stat-card bento-stat${waiting > 0 ? ' highlight' : ''}`,
       title: 'Waiting for you',
       content: (
@@ -79,7 +79,7 @@ export function HomePage() {
       id: 'stat-delivered',
       colSpan: 1,
       rowSpan: 1,
-      onClick: () => navigate('approvals'),
+      onClick: () => navigate('todo', 'approvals'),
       className: 'stat-card bento-stat',
       title: 'Emails delivered',
       content: <StatBody label="Emails delivered" value={drafts.data ? delivered : null} note="Sent from mailboxes" />,
@@ -93,7 +93,7 @@ export function HomePage() {
         <>
           <div className="panel-head">
             <h2 className="section-title">Waiting for your approval</h2>
-            <button className="link-btn" onClick={() => navigate('approvals')}>
+            <button className="link-btn" onClick={() => navigate('todo', 'approvals')}>
               Open Approvals →
             </button>
           </div>
@@ -131,7 +131,7 @@ export function HomePage() {
               getItemKey={(l) => l.id}
               onItemSelect={(l) => setOpenLead(l)}
               animation="pop"
-              theme="dark"
+              theme="light"
               frame={false}
               width="100%"
               maxHeight={360}
@@ -175,7 +175,7 @@ export function HomePage() {
         flexibleRows
         gap={14}
         radius={18}
-        theme="dark"
+        theme="light"
         glowColor="#fb923c"
         enableBorderGlow
         enableSpotlight
@@ -281,7 +281,7 @@ function SetupChecklist() {
       section: 'targeting',
     },
     { done: outreach.smtpConfigured, label: 'Connect your email', hint: 'So approved emails are delivered', section: 'email' },
-    { done: !!s.aiKey.ready, label: 'Turn on the AI', hint: 'For research summaries and personal emails', section: 'advanced' },
+    { done: !!s.aiKey.ready || !!s.aiKey.builtinAvailable, label: 'Turn on the AI', hint: 'For research summaries and personal emails', section: 'advanced' },
     { done: templates.data.length > 0, label: 'Write your email template', hint: 'The base every email starts from', section: 'templates' },
   ];
   const remaining = items.filter((i) => !i.done);
@@ -307,7 +307,7 @@ function SetupChecklist() {
           if (!i.done) navigate('settings', i.section);
         }}
         animation="slide"
-        theme="dark"
+        theme="light"
         frame={false}
         width="100%"
         maxHeight="none"

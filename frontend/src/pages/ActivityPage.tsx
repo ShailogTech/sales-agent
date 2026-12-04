@@ -54,7 +54,7 @@ export function ActivityPage() {
       title: 'You approve',
       text: 'Nothing is sent until you say yes. Approved emails go out from your mailbox.',
       count: `${fmtNumber(waiting)} waiting`,
-      onClick: () => navigate('approvals'),
+      onClick: () => navigate('todo', 'approvals'),
     },
   ];
 
@@ -133,7 +133,7 @@ export function ActivityPage() {
             itemClassName="run-item"
             getItemKey={(r) => r.id}
             animation="pop"
-            theme="dark"
+            theme="light"
             frame={false}
             width="100%"
             maxHeight={520}

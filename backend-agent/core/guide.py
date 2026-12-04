@@ -37,14 +37,14 @@ def _next_opener():
     return next(_OPENER_CYCLE)
 
 FALLBACK_ANSWER = (
-    'Quick tour: Pipeline → Run cycle discovers new leads. CRM → OUTREACH shows the drafted '
-    'cold emails — review, edit, then Approve & send. Settings configures your AI key, SMTP, '
-    'email templates, report email and run frequency. (Set an AI key in Settings for full AI answers.)'
+    'Quick tour: click "Find new customers" to discover new businesses. To Do shows drafted '
+    'emails, prospect replies, and tasks — review, edit, then Approve & send. Settings configures '
+    'your email sending, templates, report email, and how often to search.'
 )
 
 PRODUCT_KB = """PRODUCT: WarmPulse — Marketing & Sales AI (autonomous lead machine).
 
-THE PIPELINE (runs automatically on a schedule or via Pipeline → "Run cycle"):
+FINDING NEW CUSTOMERS (runs automatically on a schedule or via "Find new customers"):
 Search discovers companies worldwide via DuckDuckGo → Profile visits each site, audits it
 (flaws, contact email, 0-100 potential score) and Gemini writes a real company description
 from the site text → Copywright drafts a personalized cold email using the user's default
@@ -91,8 +91,8 @@ for good. With the helper off, WhatsApp steps become "Open in WhatsApp" tasks in
 PAGES:
 - Dashboard: everything at a glance — lead map/table with filters (industry, country,
   web presence, contact, min score), CRM overview, chat preview.
-- Pipeline: the agent chain with live stats, "Run cycle" button for a manual run, last
-  cycle summary, run history. Run cadence is set in Settings → Schedule & reports
+- Activity: the agent chain with live stats, "Find new customers" button for a manual search, last
+  search summary, search history. Search cadence is set in Settings → How often to search
   (15 min / hourly / 6 h / daily).
 - Agents: per-agent config (Search / Profile / Copywright / Responder): API endpoint,
   system prompt, negative prompt, and the AI model (e.g. gemini-flash-lite-latest).
@@ -100,9 +100,9 @@ PAGES:
   (score 65+, opportunities), OUTREACH (drafts: Edit / Approve & send / Reject /
   Retry send on failure; recipient email can be fixed in Edit), REPLY (conversations).
 - Chat: talk to the Responder in English, Tamil or Tanglish — it knows the live CRM
-  and can TAKE ACTIONS: "run a cycle", "find me leads", "approve the draft for <company>",
+  and can TAKE ACTIONS: "find new customers", "approve the draft for <company>",
   "reject the draft for <company>", "delete the lead <company>", "run daily / hourly /
-  every 15 minutes / every 6 hours", "pause the runs", "resume the runs",
+  every 15 minutes / every 6 hours", "pause automatic searches", "resume automatic searches",
   "send the report now". Confirm what it did in its reply.
 - Settings: Company profile; Search Profiles (saved lead-targeting presets with
   ONE-CLICK switching — Activate rewrites countries/industries/cities and the
@@ -118,8 +118,8 @@ PAGES:
   sending hours, domain check), without one they print to the server console); Email templates (write manually or
   upload .txt/.md/.html — first line "Subject: ..." becomes the subject; one default
   template; placeholders {{company}} {{industry}} {{website}} {{description}}
-  {{findings}} {{sender_name}} {{sender_website}} {{services}}); Schedule & reports
-  (run cadence toggle, daily report emailed 8 PM IST); Account (password change).
+  {{findings}} {{sender_name}} {{sender_website}} {{services}}); How often to search
+  (automatic search toggle, daily report emailed 8 PM IST); Account (password change).
 - Login/logout: branded login page; Sign out is at the bottom of the left sidebar.
 
 FIRST-RUN CHECKLIST (suggest these in order when things are missing):

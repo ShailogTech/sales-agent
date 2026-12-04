@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { toast } from '../components/feedback';
 import { errorMessage, getOutreachStatus, getPipelineStatus, runPipeline } from './api';
+import { warmupAlerts } from './warmupApi';
 import type { LeadFetchStatus, OutreachStatus, PipelineStatus, SearchCooldown, SettingsSection } from './types';
 
 /**
@@ -10,12 +11,21 @@ import type { LeadFetchStatus, OutreachStatus, PipelineStatus, SearchCooldown, S
  * while a cycle runs, and pauses while the tab is hidden.
  */
 
+export interface FinishedSearchSummary {
+  count: number;
+  leadsCreated: number;
+  draftsCreated: number;
+}
+
 interface WorkspaceStatus {
   pipeline: PipelineStatus | null;
   outreach: OutreachStatus | null;
   error: string | null;
   /** increments whenever a cycle finishes — pages put it in their reload deps */
   cycleVersion: number;
+  finishedSearch: FinishedSearchSummary | null;
+  warmupUnread: number;
+  clearFinishedSearch: () => void;
   refresh: () => Promise<void>;
   /** Start a cycle in the background; resolves once the server accepted it. */
   startCycle: () => Promise<boolean>;
@@ -31,21 +41,31 @@ export function WorkspaceStatusProvider({ children }: { children: ReactNode }) {
   const [outreach, setOutreach] = useState<OutreachStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [cycleVersion, setCycleVersion] = useState(0);
+  const [finishedSearch, setFinishedSearch] = useState<FinishedSearchSummary | null>(null);
+  const [warmupUnread, setWarmupUnread] = useState(0);
   const wasRunning = useRef(false);
   /** the latest status, for callers that act between two polls (startCycle) */
   const latest = useRef<PipelineStatus | null>(null);
   latest.current = pipeline;
+  const startedByMe = useRef(false);
   /** newest run id seen while idle — a finish only counts if a NEWER run shows up */
   const baseRunId = useRef(0);
   /** when we first saw "not running" while still waiting for the new run's record */
   const idleSince = useRef<number | null>(null);
   const kick = useRef<() => void>(() => undefined);
 
+  const clearFinishedSearch = useCallback(() => setFinishedSearch(null), []);
+
   const refresh = useCallback(async () => {
     try {
-      const [p, o] = await Promise.all([getPipelineStatus(), getOutreachStatus()]);
+      const [p, o, wu] = await Promise.all([
+        getPipelineStatus(),
+        getOutreachStatus(),
+        warmupAlerts().then((a) => a.unread).catch(() => 0),
+      ]);
       setPipeline(p);
       setOutreach(o);
+      setWarmupUnread(wu);
       setError(null);
       const r = p.lastRun;
       if (!wasRunning.current) baseRunId.current = r?.id ?? 0;
@@ -53,6 +73,14 @@ export function WorkspaceStatusProvider({ children }: { children: ReactNode }) {
         if (r && r.id > baseRunId.current) {
           // a cycle just finished — tell the user what it produced
           setCycleVersion((v) => v + 1);
+          if (startedByMe.current) {
+            setFinishedSearch((prev) => ({
+              count: (prev?.count ?? 0) + 1,
+              leadsCreated: (prev?.leadsCreated ?? 0) + r.leadsCreated,
+              draftsCreated: (prev?.draftsCreated ?? 0) + r.draftsCreated,
+            }));
+            startedByMe.current = false;
+          }
           const produced =
             `${r.leadsCreated} new compan${r.leadsCreated === 1 ? 'y' : 'ies'}, ` +
             `${r.draftsCreated} email${r.draftsCreated === 1 ? '' : 's'} written.`;
@@ -141,6 +169,7 @@ export function WorkspaceStatusProvider({ children }: { children: ReactNode }) {
       return false;
     }
     wasRunning.current = true;
+    startedByMe.current = true;
     toast.info('Searching for new companies. This usually takes 2 to 5 minutes.');
     await refresh();
     kick.current();
@@ -148,7 +177,19 @@ export function WorkspaceStatusProvider({ children }: { children: ReactNode }) {
   }, [refresh]);
 
   return (
-    <Ctx.Provider value={{ pipeline, outreach, error, cycleVersion, refresh, startCycle }}>
+    <Ctx.Provider
+      value={{
+        pipeline,
+        outreach,
+        error,
+        cycleVersion,
+        finishedSearch,
+        warmupUnread,
+        clearFinishedSearch,
+        refresh,
+        startCycle,
+      }}
+    >
       {children}
     </Ctx.Provider>
   );

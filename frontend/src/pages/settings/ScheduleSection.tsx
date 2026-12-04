@@ -42,7 +42,7 @@ export function ScheduleSection({ settings, onSaved }: { settings: SettingsState
   return (
     <section className="panel settings-panel" aria-labelledby="sec-schedule">
       <h2 id="sec-schedule" className="section-title">
-        Schedule & reports
+        How often to search
       </h2>
 
       <div className="settings-row">

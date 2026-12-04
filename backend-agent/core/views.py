@@ -599,7 +599,15 @@ def settings_view(request):
                 identity.sync_company_name(obj)
         except IntegrityError:  # lost a race: another company took the name between the check and the save
             return Response({'detail': identity.TAKEN_COMPANY}, status=400)
-        data = serializer.data
+        # When seller product details change and no manual target_industries are set,
+        # auto-derive matching buyer industries so searches follow what they sell.
+        if ('services' in request.data or 'company_description' in request.data) and 'target_industries' not in request.data and not (obj.target_industries or '').strip():
+            from .icp import infer_buyer_industries
+            inferred = infer_buyer_industries(obj)[:8]
+            if inferred:
+                obj.target_industries = ', '.join(inferred)
+                obj.save(update_fields=['target_industries', 'updated_at'])
+        data = SettingsSerializer(obj).data
         # the save took the proper data away while autopilot was on: it went
         # off with the save, and the person is told (core.lead_gate)
         went_off = getattr(serializer, 'autopilot_went_off', None)
@@ -1148,8 +1156,11 @@ def outreach_status(request):
         'sentToday': outbox.sent_on(mb, today), 'cap': outbox.effective_cap(mb, today),
         'dailyCap': mb.daily_cap, 'paused': outbox.is_paused(mb, now), 'isActive': mb.is_active,
     } for mb in Mailbox.objects.all()]
+    drafts_qs = EmailDraft.objects.filter(status=EmailDraft.Statuses.DRAFT)
     return Response({
-        'drafts': EmailDraft.objects.filter(status=EmailDraft.Statuses.DRAFT).count(),
+        'drafts': drafts_qs.count(),
+        'coldDrafts': drafts_qs.filter(sequence_step=0).count(),
+        'followupDrafts': drafts_qs.filter(sequence_step__gt=0).count(),
         'sent': EmailDraft.objects.filter(status=EmailDraft.Statuses.SENT).count(),
         'failed': EmailDraft.objects.filter(status=EmailDraft.Statuses.FAILED).count(),
         'approved': EmailDraft.objects.filter(status=EmailDraft.Statuses.APPROVED).count(),
@@ -1159,6 +1170,7 @@ def outreach_status(request):
         'mailboxes': mailboxes,
         'smtpConfigured': smtp_configured() or any(m['isActive'] for m in mailboxes),
         'repliesNeedingAttention': needs_attention_qs().count(),
+        'interestedReplies': needs_attention_qs().filter(classification=Reply.Classes.INTERESTED).count(),
         'repliesTotal': Reply.objects.exclude(classification='').count(),
     })
 

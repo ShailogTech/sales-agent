@@ -67,7 +67,7 @@ export function LeadDrawer({
       onClose={onClose}
       footer={
         waiting ? (
-          <button className="btn btn-primary" onClick={() => navigate('approvals')}>
+          <button className="btn btn-primary" onClick={() => navigate('todo', 'approvals')}>
             Review the waiting email
           </button>
         ) : (
@@ -124,7 +124,7 @@ export function LeadDrawer({
             itemClassName="finding-item"
             getItemKey={(f, i) => `${i}-${f.issue}`}
             animation="slide"
-            theme="dark"
+            theme="light"
             frame={false}
             width="100%"
             maxHeight={260}
@@ -153,7 +153,7 @@ export function LeadDrawer({
             itemClassName="drawer-draft-item"
             getItemKey={(d) => d.id}
             animation="slide"
-            theme="dark"
+            theme="light"
             frame={false}
             width="100%"
             maxHeight={240}

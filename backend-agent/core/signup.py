@@ -190,9 +190,11 @@ def signup(request):
         return _fail(*lost)
 
     note_sign_in(user)
-    send_verification(user)
-    return Response({'token': token.key, 'user': {**UserSerializer(user).data, **auth_extras(user, request)}},
-                    status=201)
+    sent = send_verification(user) is True
+    payload = {'token': token.key, 'user': {**UserSerializer(user).data, **auth_extras(user, request)}}
+    if not sent and settings.DEBUG:
+        payload['verify_url'] = f'/?verify={make_token(user)}'
+    return Response(payload, status=201)
 
 
 @api_view(['POST'])
@@ -220,5 +222,8 @@ def resend_verification(request):
         return Response({'detail': 'already verified'})
     if not request.user.email:
         return Response({'detail': 'no email on this account'}, status=400)
-    send_verification(request.user)
-    return Response({'detail': 'sent'})
+    sent = send_verification(request.user) is True
+    payload = {'detail': 'sent' if sent else 'dev_link', 'sent': sent}
+    if not sent and settings.DEBUG:
+        payload['verify_url'] = f'/?verify={make_token(request.user)}'
+    return Response(payload)

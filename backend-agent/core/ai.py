@@ -138,8 +138,48 @@ def llm_ready_for(settings):
     return (bool(settings.ai_key) or provider in LOCAL_PROVIDERS) and provider is not None
 
 
+def builtin_ai_config():
+    """Server-level built-in AI (provider, key) from env, used when a workspace
+    has not pasted its own key."""
+    key = (os.environ.get('BUILTIN_AI_KEY') or '').strip()
+    if key:
+        provider = (os.environ.get('BUILTIN_AI_PROVIDER') or 'gemini').strip() or 'gemini'
+        return resolve_provider(provider), key
+    for env_name, prov in (('GEMINI_API_KEY', 'gemini'), ('OPENAI_API_KEY', 'openai')):
+        val = (os.environ.get(env_name) or '').strip()
+        if val:
+            return prov, val
+    ai_key = (os.environ.get('AI_KEY') or '').strip()
+    if ai_key:
+        ai_prov = (os.environ.get('AI_PROVIDER') or ('gemini' if ai_key.startswith('AIza') else 'openai')).strip()
+        return resolve_provider(ai_prov), ai_key
+    return None, ''
+
+
+def has_builtin_ai():
+    """True when the server has a built-in AI key configured."""
+    prov, key = builtin_ai_config()
+    return bool(prov and key)
+
+
+def _effective_ai_config(settings=None):
+    """Return (provider_key, api_key) for this workspace.
+
+    A company's own key replaces the built-in server key when set; otherwise
+    the server's built-in key is used if present.
+    """
+    settings = settings or AppSettings.load()
+    own_key = (settings.ai_key or '').strip()
+    if own_key:
+        provider = resolve_provider(settings.ai_provider)
+        return provider, own_key
+    return builtin_ai_config()
+
+
 def llm_available():
-    return llm_ready_for(AppSettings.load())
+    """True when the workspace's provider is ready (own key or local runtime)
+    or the server provides a built-in AI key."""
+    return llm_ready_for(AppSettings.load()) or has_builtin_ai()
 
 
 def default_ai_provider():
@@ -152,33 +192,40 @@ def default_ai_provider():
     return 'Ollama' if provider in LOCAL_PROVIDERS else 'OpenAI'
 
 
-def llm_complete(prompt, system='', model='', timeout=45, temperature=0.7):
+def llm_complete(prompt, system='', model='', timeout=45, temperature=0.7, history=None):
     """One chat completion. Returns the text, or None when unavailable/failed.
     Vetting/classification callers should pass temperature=0 so verdicts are
     deterministic instead of creative."""
     settings = AppSettings.load()
-    provider = resolve_provider(settings.ai_provider)
+    provider, api_key = _effective_ai_config(settings)
     if provider is None:
         log.warning('Unsupported AI provider %r — AI disabled', settings.ai_provider)
         return None
-    if not settings.ai_key and provider not in LOCAL_PROVIDERS:
+    if not api_key and provider not in LOCAL_PROVIDERS:
         return None
     # local CPU inference: the first call after idle pays a model load (~90s
     # for a 1.4GB model on 2 cores) — never let a remote-shaped timeout kill it
     if provider in LOCAL_PROVIDERS:
         timeout = max(timeout, 180)
     base = provider_base_url(provider)
+    messages = [{'role': 'system', 'content': system}] if system else []
+    if history:
+        for msg in history:
+            role = 'assistant' if msg.get('role') in ('ai', 'assistant') else 'user'
+            content = (msg.get('content') or '').strip()
+            if content:
+                messages.append({'role': role, 'content': content})
+    messages.append({'role': 'user', 'content': prompt})
     body = {
         'model': model_for(provider, model),
-        'messages': ([{'role': 'system', 'content': system}] if system else [])
-        + [{'role': 'user', 'content': prompt}],
+        'messages': messages,
         'temperature': temperature,
         'max_tokens': 700,
     }
     # Gemini's free tier intermittently answers 429/503 under load — retry once.
     headers = {'Content-Type': 'application/json'}
-    if settings.ai_key:
-        headers['Authorization'] = f'Bearer {settings.ai_key}'
+    if api_key:
+        headers['Authorization'] = f'Bearer {api_key}'
     for attempt in (1, 2):
         try:
             resp = requests.post(

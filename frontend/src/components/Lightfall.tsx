@@ -800,16 +800,17 @@ export function GlassBackdrop() {
   return (
     <div className="glass-backdrop" aria-hidden="true">
       <Lightfall
-        colors={['#ffffff', '#fb923c', '#f97316', '#fdba74']}
-        backgroundColor="#f97316"
+        colors={['#fb923c', '#f97316', '#fdba74', '#fed7aa']}
+        backgroundColor="#fffaf5"
         speed={0.3}
         streakCount={4}
         streakWidth={0.95}
-        twinkle={0.35}
-        backgroundGlow={0.18}
-        headGlow={0.68}
-        bloom={0.44}
-        opacity={0.95}
+        twinkle={0.25}
+        backgroundGlow={0.12}
+        headGlow={0.5}
+        bloom={0.32}
+        opacity={0.36}
+        lightMode
         mouseInteraction
         holdToWarp
         intro

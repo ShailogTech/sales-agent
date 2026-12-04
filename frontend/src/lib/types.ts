@@ -10,18 +10,19 @@ export type AgentKey = 'search' | 'profile' | 'copywright' | 'responder';
 /** Wire ids are integers; bundled demo data uses string ids ('lead-1'). */
 export type Id = string | number;
 
-/** Top-level pages — Home · Approvals · Leads · Activity · Assistant · Warmup · Mail · Settings. */
+/** Top-level pages — Home · To Do · Leads · Activity · Assistant · Warmup · Mail · Settings. */
 export type PageKey =
   | 'home'
-  | 'approvals'
-  | 'replies'
-  | 'tasks'
+  | 'todo'
   | 'leads'
   | 'activity'
   | 'assistant'
   | 'warmup'
   | 'mail'
   | 'settings';
+
+/** Tabs inside the To Do page. */
+export type TodoTab = 'approvals' | 'replies' | 'tasks';
 
 /** Tabs inside the Leads page. */
 export type LeadsTab = 'all' | 'board' | 'reports';
@@ -315,6 +316,7 @@ export interface CompanyInference {
 export interface AiKeyConfig {
   provider: string;
   apiKey: string;
+  builtinAvailable?: boolean;
   apolloApiKey?: string; // Apollo.io — lead phone/company enrichment (masked on read)
   scalelistApiKey?: string; // Scalelist phone lookup (masked on read) — each company brings its own
   apifyApiKey?: string; // Apify Google Maps actor (masked on read)
@@ -542,6 +544,8 @@ export interface PipelineStatus {
 /** Outreach counters — GET /api/outreach/status/. */
 export interface OutreachStatus {
   drafts: number;
+  coldDrafts?: number;
+  followupDrafts?: number;
   approved: number;
   sent: number;
   failed: number;
@@ -553,6 +557,7 @@ export interface OutreachStatus {
   smtpConfigured: boolean;
   /** Prospect replies waiting on you (not handled, not auto-replies). */
   repliesNeedingAttention?: number;
+  interestedReplies?: number;
   repliesTotal?: number;
 }
 

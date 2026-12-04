@@ -61,6 +61,10 @@ export interface CheckoutResult {
   razorpay_options?: Record<string, unknown>;
   url?: string;
   options?: Record<string, unknown>;
+  activated?: boolean;
+  gateway?: string;
+  status?: string;
+  plan?: string;
 }
 
 export interface SignupInput {
@@ -184,8 +188,16 @@ export async function verifyEmail(token: string): Promise<{ ok: true } | Fail> {
   return r.ok ? { ok: true } : r;
 }
 
-export const resendVerification = async (): Promise<Result<unknown>> =>
-  (await inDemo()) ? demoFail() : attempt(() => request('/auth/resend_verification/', post()));
+export interface ResendVerificationResult {
+  detail?: string;
+  sent?: boolean;
+  verify_url?: string;
+}
+
+export const resendVerification = async (): Promise<Result<ResendVerificationResult>> =>
+  (await inDemo())
+    ? demoFail<ResendVerificationResult>()
+    : attempt(() => request<ResendVerificationResult>('/auth/resend_verification/', post()));
 
 /* ---------------- company scrape (signup helper) ---------------- */
 

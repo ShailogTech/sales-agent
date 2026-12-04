@@ -330,6 +330,7 @@ class SettingsSerializer(serializers.ModelSerializer):
                 'provider': instance.ai_provider,
                 # never echo the full key back; empty means "unchanged" on write
                 'apiKey': '••••' + instance.ai_key[-4:] if instance.ai_key else '',
+                'builtinAvailable': __import__('core.ai', fromlist=['has_builtin_ai']).has_builtin_ai(),
                 'apolloApiKey': '••••' + instance.apollo_api_key[-4:] if instance.apollo_api_key else '',
                 'scalelistApiKey': '••••' + instance.scalelist_api_key[-4:] if instance.scalelist_api_key else '',
                 'apifyApiKey': '••••' + instance.apify_api_key[-4:] if instance.apify_api_key else '',

@@ -4,7 +4,7 @@ import { useNow } from '../lib/hooks';
 import { leadFetchBlock, searchCooldownOf, useWorkspaceStatus, waitWords } from '../lib/status';
 
 /**
- * "Find leads now" — becomes a live "Searching… 1:42" while a cycle runs.
+ * "Find new customers" — becomes a live "Searching… 1:42" while a cycle runs.
  * Switched off, with the reason on hover, while the setup has no proper data
  * (core.lead_gate: company name, what you sell and who to find must be saved).
  * While the search engines are resting after rate limits it stays clickable —
@@ -30,7 +30,7 @@ export function CycleButton({ size = 'md' }: { size?: 'sm' | 'md' }) {
       }
       aria-live="polite"
     >
-      {running ? `Searching… ${elapsedClock(pipeline?.cycleStartedAt, now)}` : 'Find leads now'}
+      {running ? `Searching… ${elapsedClock(pipeline?.cycleStartedAt, now)}` : 'Find new customers'}
     </button>
   );
 }

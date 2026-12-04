@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { LoadError, Skeleton, toast } from '../../components/feedback';
+import { Banner, LoadError, Skeleton, toast } from '../../components/feedback';
 import { Modal } from '../../components/overlay';
-import { cancelSubscription, changePlan, getSubscription, startCheckout } from '../../lib/api';
+import { cancelSubscription, changePlan, getSubscription, resendVerification, startCheckout, verifyEmail } from '../../lib/api';
 import type { BillingCurrency, BillingInterval, SubscriptionInfo } from '../../lib/api';
 import { runCheckout } from '../../lib/checkout';
 import { useAsync } from '../../lib/hooks';
@@ -70,6 +70,8 @@ export function BillingSection() {
   const [choosing, setChoosing] = useState(false);
   const [canceling, setCanceling] = useState(false);
   const [busy, setBusy] = useState('');
+  const [verifying, setVerifying] = useState(false);
+  const [devVerifyUrl, setDevVerifyUrl] = useState('');
 
   useEffect(() => {
     if (sub.data?.currency) setCurrency(sub.data.currency);
@@ -81,18 +83,48 @@ export function BillingSection() {
   const s = sub.data;
   const paid = s.status === 'active' || s.status === 'past_due';
 
+  const sendVerify = async () => {
+    setVerifying(true);
+    const res = await resendVerification();
+    setVerifying(false);
+    if (!res.ok) return toast.error(res.error);
+    if (res.data.verify_url) {
+      setDevVerifyUrl(res.data.verify_url);
+      toast.info('Local demo mode: click "Verify email now" to confirm your email.');
+    } else {
+      toast.success('Verification email sent. Check your inbox.');
+    }
+  };
+
+  const completeDevVerify = async () => {
+    const token = new URLSearchParams(devVerifyUrl.split('?')[1] ?? '').get('verify') ?? '';
+    if (!token) return;
+    setVerifying(true);
+    const res = await verifyEmail(token);
+    setVerifying(false);
+    if (!res.ok) return toast.error(res.error);
+    setDevVerifyUrl('');
+    toast.success('Email verified!');
+    void sub.reload();
+  };
+
   const pick = async (code: string) => {
     setBusy(code);
     const res = paid ? await changePlan(code, interval, currency) : await startCheckout(code, interval, currency);
     if (!res.ok) {
       setBusy('');
-      if (res.status === 403) toast.error('Verify your email first (check your inbox), then try again.');
+      if (res.status === 403) toast.error('Verify your email first, then try again.');
       else toast.error(res.error);
       return;
     }
     const msg = await runCheckout(res.data, () => {
-      toast.success('Payment received. Activating your plan…');
-      window.setTimeout(() => void sub.reload(), 2500);
+      if (res.data.activated) {
+        toast.success('Plan activated!');
+        void sub.reload();
+      } else {
+        toast.success('Payment received. Activating your plan…');
+        window.setTimeout(() => void sub.reload(), 2500);
+      }
     });
     setBusy('');
     if (msg) toast.error(msg);
@@ -101,6 +133,27 @@ export function BillingSection() {
 
   return (
     <>
+      {!s.email_verified && (
+        <Banner
+          tone="warn"
+          title="Verify your email before choosing a paid plan"
+          action={
+            devVerifyUrl ? (
+              <button className="btn btn-sm btn-primary" onClick={() => void completeDevVerify()} disabled={verifying}>
+                {verifying ? 'Verifying…' : 'Verify email now'}
+              </button>
+            ) : (
+              <button className="btn btn-sm btn-primary" onClick={() => void sendVerify()} disabled={verifying}>
+                {verifying ? 'Sending…' : 'Send verification email'}
+              </button>
+            )
+          }
+        >
+          {devVerifyUrl
+            ? 'Local demo: no mail server is configured, so click "Verify email now" to confirm your address.'
+            : 'Check your inbox for the confirmation link, or send a new one.'}
+        </Banner>
+      )}
       <section className="panel settings-panel" aria-labelledby="sec-plan">
         <h2 id="sec-plan" className="section-title">Your plan</h2>
         <div className="billing-plan-card">

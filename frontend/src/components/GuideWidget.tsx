@@ -137,7 +137,7 @@ export function GuideWidget() {
                   }))}
                   onItemSelect={(item) => void ask(String(item.id ?? item.title))}
                   animation="slide"
-                  theme="dark"
+                  theme="light"
                   frame={false}
                   width="100%"
                   maxHeight="none"
