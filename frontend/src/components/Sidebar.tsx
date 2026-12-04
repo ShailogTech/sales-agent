@@ -51,6 +51,21 @@ export function Sidebar({
 
   return (
     <aside className={`sidebar${open ? ' open' : ''}`} aria-label="Main navigation">
+      {onBackToHome && (
+        <button
+          type="button"
+          className="sidebar-back-home"
+          onClick={() => {
+            onClose();
+            onBackToHome();
+          }}
+          aria-label="Back to home"
+          title="Back to home page"
+        >
+          <IconArrowLeft size={15} />
+          <span>Back to home</span>
+        </button>
+      )}
       <button
         className="sidebar-brand"
         onClick={() => {
@@ -112,20 +127,6 @@ export function Sidebar({
             <small>{user ? user.role.charAt(0).toUpperCase() + user.role.slice(1) : ''}</small>
           </div>
         </div>
-        {onBackToHome && (
-          <button
-            className="nav-item"
-            onClick={() => {
-              onClose();
-              onBackToHome();
-            }}
-            aria-label="Back to home"
-            title="Back to home page"
-          >
-            <IconArrowLeft size={18} />
-            <span>Back to home</span>
-          </button>
-        )}
         {/* full-width sign-out row, same conventions as the nav items above */}
         <button className="nav-item side-logout" onClick={onSignOut} aria-label="Sign out" title="Sign out">
           <IconLogout size={18} />

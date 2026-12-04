@@ -299,7 +299,7 @@ function Shell({
       />
       {menuOpen && <div className="scrim" onClick={() => setMenuOpen(false)} aria-hidden />}
       <div className="main">
-        <TopBar page={page} onMenu={() => setMenuOpen(true)} demo={demo} />
+        <TopBar page={page} onMenu={() => setMenuOpen(true)} demo={demo} onBackToHome={onBackToHome} />
         {paywalled && (
           <Banner
             tone="warn"

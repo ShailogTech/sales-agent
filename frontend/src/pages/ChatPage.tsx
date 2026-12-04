@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { LoadError, Skeleton } from '../components/feedback';
-import { IconBot, IconSend, IconUser } from '../components/icons';
+import { IconChatbot, IconSend, IconUser } from '../components/icons';
 import { ConfirmButton } from '../components/overlay';
 import { ThoughtLine, useThoughtProgress } from '../components/ThoughtLine';
 import { VoicePill, useVoiceDictation } from '../components/VoicePill';
@@ -123,7 +123,7 @@ export function ChatPage() {
       <div className="chat-shell panel">
         <header className="chat-head">
           <span className="agent-icon">
-            <IconBot size={18} />
+            <IconChatbot size={19} />
           </span>
           <div className="chat-head-text">
             <strong>{inSetup ? 'Let’s set up your assistant' : 'Assistant'}</strong>
@@ -164,7 +164,7 @@ export function ChatPage() {
             {messages.map((m) => (
               <div key={m.id} className={`chat-msg ${m.from}${m.error ? ' error' : ''}`}>
                 <span className="chat-avatar" aria-hidden>
-                  {m.from === 'ai' ? <IconBot size={14} /> : <IconUser size={14} />}
+                  {m.from === 'ai' ? <IconChatbot size={15} /> : <IconUser size={14} />}
                 </span>
                 <div className="chat-bubble">
                   {m.from === 'ai' && m.thoughtSteps && m.thoughtSeconds != null && (
@@ -195,7 +195,7 @@ export function ChatPage() {
             {typing && (
               <div className="chat-msg ai">
                 <span className="chat-avatar" aria-hidden>
-                  <IconBot size={14} />
+                  <IconChatbot size={15} />
                 </span>
                 <div className="chat-bubble chat-bubble-thought" aria-label="Assistant is thinking">
                   <ThoughtLine

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { AutopilotPill } from './AutopilotPill';
+import { IconArrowLeft } from './icons';
 import { navigate } from '../lib/router';
 import { useWorkspaceStatus } from '../lib/status';
 import type { PageKey } from '../lib/types';
@@ -161,7 +162,17 @@ function NotificationBell() {
   );
 }
 
-export function TopBar({ page, onMenu, demo }: { page: PageKey; onMenu: () => void; demo: boolean }) {
+export function TopBar({
+  page,
+  onMenu,
+  demo,
+  onBackToHome,
+}: {
+  page: PageKey;
+  onMenu: () => void;
+  demo: boolean;
+  onBackToHome?: () => void;
+}) {
   const { pipeline, startCycle } = useWorkspaceStatus();
   const running = !!pipeline?.cycleRunning;
 
@@ -172,6 +183,12 @@ export function TopBar({ page, onMenu, demo }: { page: PageKey; onMenu: () => vo
           <path d="M4 6h16M4 12h16M4 18h16" />
         </svg>
       </button>
+      {onBackToHome && (
+        <button type="button" className="topbar-home" onClick={onBackToHome} aria-label="Back to home">
+          <IconArrowLeft size={14} />
+          <span>Home</span>
+        </button>
+      )}
       <div className="topbar-title">{TITLES[page]}</div>
       <div className="topbar-actions">
         <AutopilotPill demo={demo} compact />
