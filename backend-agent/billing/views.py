@@ -2,6 +2,7 @@
 
 import os
 import re
+import secrets
 
 from django.conf import settings
 from django.db import transaction
@@ -163,7 +164,27 @@ def checkout(request):
                 _public_url('?checkout=success'), _public_url('?checkout=cancel'),
                 user_name=request.user.get_full_name() or request.user.username)
         except GatewayNotConfigured:
-            return _gateway_503()
+            if not settings.DEBUG:
+                return _gateway_503()
+            from .gateways.base import NormalizedEvent
+            amount = payments.expected_amount(plan, interval, currency)
+            sub.currency = currency
+            sub.pending_checkout_id = f'dev_co_{secrets.token_hex(6)}'
+            sub.pending_plan, sub.pending_interval = plan, interval
+            sub.pending_amount = amount
+            sub.gateway = Subscription.Gateways.MANUAL
+            ev = NormalizedEvent(
+                gateway='manual',
+                event_id=f'dev:{secrets.token_hex(6)}',
+                type='charged',
+                subscription_id='',
+                customer_id='',
+                payment_id=f'dev_{secrets.token_hex(6)}',
+                amount=amount,
+                currency=currency,
+            )
+            payments.record_charge(sub, ev)
+            return Response({'gateway': 'dev', 'activated': True, 'plan': plan.code})
         except GatewayError:
             return Response({'error': 'gateway_error'}, status=502)
         # the chosen plan is only PENDING until a charge matching it lands (never sub.plan here)
@@ -261,10 +282,21 @@ def change_plan(request):
     if plan is None:
         return Response({'error': 'invalid_choice'}, status=400)
     sub = _sub(ws)
-    if sub is None or sub.status not in ('active', 'past_due') or sub.gateway == 'manual' \
-            or not sub.gateway_subscription_id:
+    if sub is None or sub.status not in ('active', 'past_due'):
         return checkout(request._request) if sub is not None and sub.status != 'active' else \
             Response({'error': 'no_active_subscription'}, status=400)
+    if sub.gateway == 'manual' or not sub.gateway_subscription_id:
+        if not settings.DEBUG:
+            return Response({'error': 'no_active_subscription'}, status=400)
+        if plan.pk == sub.plan_id and interval == sub.interval and currency == sub.currency:
+            return Response({'error': 'same_plan'}, status=400)
+        with transaction.atomic():
+            s = payments.lock_subscription(sub.pk)
+            s.plan, s.interval, s.currency, s.pending_plan_code = plan, interval, currency, ''
+            s.save(update_fields=['plan', 'interval', 'currency', 'pending_plan_code', 'updated_at'])
+            payments.audit('billing.change_plan', ws, {'plan': plan.code, 'upgrade': True, 'dev': True},
+                           actor=request.user)
+        return Response({'status': 'changed', 'plan': plan.code, 'activated': True})
     if (interval, currency) != (sub.interval, sub.currency):
         return Response({'error': 'interval_change_unsupported'}, status=400)
     if plan.pk == sub.plan_id:

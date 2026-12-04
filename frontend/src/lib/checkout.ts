@@ -26,6 +26,10 @@ function loadRazorpay(): Promise<RazorpayCtor> {
  * message when the user finished/aborted; activation itself is server-side.
  */
 export async function runCheckout(c: CheckoutResult, onPaid: () => void): Promise<string | null> {
+  if (c.activated || c.status === 'changed' || c.status === 'scheduled') {
+    onPaid();
+    return null;
+  }
   const url = c.redirect_url ?? c.url;
   if (url) {
     window.location.assign(url);
