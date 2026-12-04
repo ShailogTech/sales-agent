@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { toast } from '../components/feedback';
 import { errorMessage, getOutreachStatus, getPipelineStatus, runPipeline } from './api';
+import { warmupAlerts } from './warmupApi';
 import type { OutreachStatus, PipelineStatus } from './types';
 
 /**
@@ -23,6 +24,7 @@ interface WorkspaceStatus {
   /** increments whenever a cycle finishes — pages put it in their reload deps */
   cycleVersion: number;
   finishedSearch: FinishedSearchSummary | null;
+  warmupUnread: number;
   clearFinishedSearch: () => void;
   refresh: () => Promise<void>;
   /** Start a cycle in the background; resolves once the server accepted it. */
@@ -40,6 +42,7 @@ export function WorkspaceStatusProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [cycleVersion, setCycleVersion] = useState(0);
   const [finishedSearch, setFinishedSearch] = useState<FinishedSearchSummary | null>(null);
+  const [warmupUnread, setWarmupUnread] = useState(0);
   const wasRunning = useRef(false);
   const startedByMe = useRef(false);
   /** newest run id seen while idle — a finish only counts if a NEWER run shows up */
@@ -52,9 +55,14 @@ export function WorkspaceStatusProvider({ children }: { children: ReactNode }) {
 
   const refresh = useCallback(async () => {
     try {
-      const [p, o] = await Promise.all([getPipelineStatus(), getOutreachStatus()]);
+      const [p, o, wu] = await Promise.all([
+        getPipelineStatus(),
+        getOutreachStatus(),
+        warmupAlerts().then((a) => a.unread).catch(() => 0),
+      ]);
       setPipeline(p);
       setOutreach(o);
+      setWarmupUnread(wu);
       setError(null);
       const r = p.lastRun;
       if (!wasRunning.current) baseRunId.current = r?.id ?? 0;
@@ -151,6 +159,7 @@ export function WorkspaceStatusProvider({ children }: { children: ReactNode }) {
         error,
         cycleVersion,
         finishedSearch,
+        warmupUnread,
         clearFinishedSearch,
         refresh,
         startCycle,

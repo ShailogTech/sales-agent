@@ -23,7 +23,7 @@ interface NotificationItem {
 }
 
 function NotificationBell() {
-  const { outreach, finishedSearch, clearFinishedSearch } = useWorkspaceStatus();
+  const { outreach, finishedSearch, warmupUnread, clearFinishedSearch } = useWorkspaceStatus();
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
 
@@ -95,6 +95,14 @@ function NotificationBell() {
         clearFinishedSearch();
         navigate('leads');
       },
+    });
+  }
+  if (warmupUnread > 0) {
+    items.push({
+      key: 'warmup-alerts',
+      label: `${warmupUnread} unread warmup alert${warmupUnread === 1 ? '' : 's'}`,
+      detail: 'Open Warmup',
+      onClick: () => navigate('warmup'),
     });
   }
 
