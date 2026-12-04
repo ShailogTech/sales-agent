@@ -20,9 +20,9 @@
   z-index: 0;
   pointer-events: none;
   background:
-    radial-gradient(120% 70% at 50% -10%, rgba(249, 115, 22, 0.16) 0%, transparent 62%),
-    radial-gradient(90% 60% at 90% 100%, rgba(251, 146, 60, 0.08) 0%, transparent 58%),
-    #07060a;
+    radial-gradient(120% 70% at 50% -10%, rgba(249, 115, 22, 0.24) 0%, transparent 64%),
+    radial-gradient(90% 60% at 90% 100%, rgba(251, 146, 60, 0.2) 0%, transparent 60%),
+    linear-gradient(180deg, #fff5eb 0%, #ffedd5 55%, #fed7aa 100%);
 }
 
 .glass-backdrop--light {
