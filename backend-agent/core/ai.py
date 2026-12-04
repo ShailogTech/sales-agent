@@ -169,9 +169,9 @@ def _effective_ai_config(settings=None):
     the server's built-in key is used if present.
     """
     settings = settings or AppSettings.load()
+    provider = resolve_provider(settings.ai_provider)
     own_key = (settings.ai_key or '').strip()
-    if own_key:
-        provider = resolve_provider(settings.ai_provider)
+    if own_key or provider in LOCAL_PROVIDERS:
         return provider, own_key
     return builtin_ai_config()
 

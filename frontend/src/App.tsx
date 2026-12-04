@@ -365,7 +365,7 @@ function Shell({
   onSignOut,
 }: {
   demo: boolean;
-  onBackToHome: () => void;
+  onBackToHome?: () => void;
   onSignOut: () => void;
 }) {
   const { page, sub } = useRoute();

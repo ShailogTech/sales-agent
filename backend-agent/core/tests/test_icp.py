@@ -278,7 +278,7 @@ class ProductBasedSearchTests(SimpleTestCase):
             company_description='We install rooftop solar panels and battery storage for factories and hospitals.',
             target_industries='',
         )
-        inds = icp.buyer_industries(s)
+        inds = icp.infer_buyer_industries(s)
         self.assertIn('manufacturing plant', inds)
         self.assertIn('cold storage warehouse', inds)
 
