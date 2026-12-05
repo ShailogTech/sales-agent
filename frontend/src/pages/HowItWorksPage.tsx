@@ -51,26 +51,36 @@ export function HowItWorksPage() {
   useDocumentMeta('/how-it-works');
   return (
     <MarketingLayout>
-      <section className="lp-section mk-section mk-page-head">
-        <h1>How WarmPulse works</h1>
-        <p className="lp-section-sub">
-          Eight plain steps from “which market?” to an email in your prospect’s inbox — after your mailbox is warm. You
-          stay in control of the only step that matters: what gets sent.
-        </p>
-        <ol className="mk-steps">
-          {STEPS.map((s, i) => (
-            <li key={s.title}>
-              <span className="mk-step-num" aria-hidden>
-                {i + 1}
-              </span>
-              <div>
-                <h2 className="mk-h3">{s.title}</h2>
-                <p>{s.text}</p>
-              </div>
-            </li>
-          ))}
-        </ol>
+      <section className="lp-section mk-section mk-page-head hiw-hero">
+        <div className="hiw-hero-inner">
+          <span className="mk-sample-tag">How WarmPulse works</span>
+          <h1>From market selection to booked deals</h1>
+          <p className="lp-section-sub hiw-sub">
+            Eight automated steps from warming your mailbox to landing personalized outreach in your prospect’s inbox — with you approving every send.
+          </p>
+          <div className="hiw-cta-center">
+            <a className="hiw-crm-btn" href="/?signin=1">
+              Access to CRM →
+            </a>
+          </div>
 
+          <ol className="hiw-steps-grid">
+            {STEPS.map((s, i) => (
+              <li key={s.title} className="hiw-step-card">
+                <span className="mk-step-num" aria-hidden>
+                  {i + 1}
+                </span>
+                <div>
+                  <h2 className="hiw-step-title">{s.title}</h2>
+                  <p className="hiw-step-text">{s.text}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </section>
+
+      <section className="lp-section mk-section">
         <div className="mk-card mk-soon">
           <h2 className="mk-h3">Coming soon</h2>
           <ul className="mk-list">
