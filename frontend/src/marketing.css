@@ -181,6 +181,7 @@ a.lp-cta-rect { border-radius: 6px !important; }
 /* the two option toggles sit on ONE row (they stacked awkwardly before) */
 .mk-toggles { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin: 18px 0 6px; }
 .mk-toggles .mk-toggle { margin: 0; }
+.mk-plan-tabs { flex-wrap: wrap; justify-content: center; }
 .mk-picker-grid { display: grid; grid-template-columns: 1fr; justify-items: center; gap: 8px; margin: 20px auto 24px; }
 .mk-picker-wheel { width: 100%; max-width: 320px; height: 200px; display: flex; align-items: center; justify-content: center; margin: 0 auto; }
 .mk-picker-stage { position: relative; width: 100%; height: 430px; }

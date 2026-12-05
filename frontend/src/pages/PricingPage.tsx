@@ -78,8 +78,22 @@ function PlanPicker({ tiers, currency, interval }: { tiers: Tier[]; currency: Cu
 
   return (
     <div className="mk-picker">
-      <h2>Spin to a plan</h2>
-      <p className="lp-section-sub">Turn the wheel or scroll the cards — one plan at a time.</p>
+      <h2>Choose your plan</h2>
+      <p className="lp-section-sub">Pick a plan below, turn the wheel, or scroll the cards — one plan at a time.</p>
+      <div className="mk-toggles">
+        <div className="mk-toggle mk-plan-tabs" role="group" aria-label="Choose your plan">
+          {tiers.map((t, i) => (
+            <button
+              key={t.id}
+              type="button"
+              aria-pressed={idx === i}
+              onClick={() => pickFromCarousel(i)}
+            >
+              {t.name}
+            </button>
+          ))}
+        </div>
+      </div>
       <div className="mk-picker-grid">
         <div className="mk-picker-wheel">
           <OptionWheel
@@ -133,7 +147,7 @@ function PlanPicker({ tiers, currency, interval }: { tiers: Tier[]; currency: Cu
           idleIntensity={0.5}
           className="mk-tier-cta"
         >
-          Get Started — {plan.name}
+          Choose {plan.name} plan →
         </SpecularButton>
       </div>
     </div>
