@@ -45,10 +45,26 @@ export function FloatingPillNavigation({
 }: FloatingPillNavigationProps) {
   const [internalActiveLink, setInternalActiveLink] = useState(activeLink);
   const [openDropdown, setOpenDropdown] = useState<string | null>(null);
+  const closeTimerRef = useRef<number | null>(null);
   const navRef = useRef<HTMLElement>(null);
   const linkRef = useRef<HTMLAnchorElement>(null);
   const [navBorderRadius, setNavBorderRadius] = useState(50);
   const [linkBorderRadius, setLinkBorderRadius] = useState(25);
+
+  const cancelClose = () => {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+  };
+
+  const scheduleClose = (label: string) => {
+    cancelClose();
+    closeTimerRef.current = window.setTimeout(() => {
+      setOpenDropdown((cur) => (cur === label ? null : cur));
+      closeTimerRef.current = null;
+    }, 150);
+  };
 
   useEffect(() => {
     startTransition(() => {
@@ -116,8 +132,14 @@ export function FloatingPillNavigation({
           <div
             key={item.label}
             className="lp-nav-item-wrap"
-            onMouseEnter={() => hasDropdown && setOpenDropdown(item.label)}
-            onMouseLeave={() => hasDropdown && setOpenDropdown((cur) => (cur === item.label ? null : cur))}
+            onMouseEnter={() => {
+              if (!hasDropdown) return;
+              cancelClose();
+              setOpenDropdown(item.label);
+            }}
+            onMouseLeave={() => {
+              if (hasDropdown) scheduleClose(item.label);
+            }}
           >
             <a
               ref={index === 0 ? linkRef : null}
