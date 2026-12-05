@@ -1,4 +1,3 @@
-import { HowItWorks } from '../components/HowItWorks';
 import { DemoBooking } from '../components/DemoBooking';
 import { Lightfall } from '../components/Lightfall';
 import { SpecularButton } from '../components/SpecularButton';
@@ -91,9 +90,6 @@ export function LandingPage({ onEnterDashboard }: { onEnterDashboard?: () => voi
           />
         </div>
       </section>
-
-      {/* ---------- HOW IT WORKS (scroll-triggered carousel) ---------- */}
-      <HowItWorks />
 
       {/* ---------- AI AGENTS (Zoho CRM-style autonomous suite) ---------- */}
       <section id="ai-agents" className="lp-section mk-section lp-zoho-band">
