@@ -1,3 +1,6 @@
+import { useEffect, useRef } from 'react';
+import gsap from 'gsap';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { DemoBooking } from '../components/DemoBooking';
 import { MarketingLayout } from '../marketing/MarketingLayout';
 import { SafetyPromises, SampleAudit } from '../marketing/TrustSections';
@@ -7,36 +10,44 @@ import { useDocumentMeta } from '../marketing/seo';
 
 const STEPS = [
   {
-    title: 'WarmPulse warms your mailbox',
-    text: 'Before any outreach, every sender mailbox is warmed on a natural daily schedule — real reputation, built gradually, so your sends land in the inbox instead of spam.',
+    num: '01',
+    title: 'Get Ready to Connect',
+    text: "Prepare your business email for outreach with a gradual sending process. WarmPulse helps build your email reputation so your messages have a better chance of reaching customers' inboxes.",
   },
   {
-    title: 'You pick the market',
-    text: 'Choose industries and cities — for example "dentists in Chennai" or "real-estate agents in Dubai". India metros are covered first; any city worldwide works.',
+    num: '02',
+    title: 'Define Your Audience',
+    text: "Tell WarmPulse who you're looking for. Choose your target industries and locations to identify businesses that match your ideal customer profile.",
   },
   {
-    title: 'It finds real businesses',
-    text: 'WarmPulse searches the web and Google Maps for matching businesses. Directories, listing sites and competitors of yours are rejected automatically.',
+    num: '03',
+    title: 'Find Your Next Customer',
+    text: 'Discover potential customers through web searches and Google Maps. WarmPulse automatically filters out irrelevant listings so you can focus on genuine business opportunities.',
   },
   {
-    title: 'AI reads each website',
-    text: 'For every business it reads the site and writes a short audit: speed, mobile, Google visibility, contact options and content. It gives a 0–100 potential score — how much that business could gain.',
+    num: '04',
+    title: 'Discover Business Opportunities',
+    text: 'Let AI analyze business websites to identify strengths and improvement areas. Get insights into website performance, mobile experience, Google visibility, contact options, and content, along with a potential score from 0–100.',
   },
   {
-    title: 'It finds the contact',
-    text: 'Email and phone come from the business’s own site and Google Maps, with optional Apollo or Scalelist lookups if you add those keys. If there is no real email, it does not invent one.',
+    num: '05',
+    title: 'Connect with the Right People',
+    text: 'Find available business email addresses and phone numbers through websites and Google Maps. Keep your lead database organized with relevant contact information and optional external lookup integrations.',
   },
   {
-    title: 'It drafts the email',
-    text: 'A short, personal cold email that points to the specific gaps on that business’s site — not a generic template.',
+    num: '06',
+    title: 'Make Every Message Personal',
+    text: "Generate personalized outreach emails based on each business's specific needs and improvement opportunities. Create meaningful first impressions instead of sending generic messages.",
   },
   {
-    title: 'You approve, it sends',
-    text: 'You read each draft and press Approve. It sends from your own mailbox, with an unsubscribe link. Replies come to your normal inbox.',
+    num: '07',
+    title: 'Approve and Reach Out',
+    text: 'Review every AI-generated email before sending. Approve the messages you like and send them directly through your connected mailbox, with an unsubscribe option.',
   },
   {
-    title: 'You get a daily report',
-    text: 'Every evening at 8 PM IST you get a summary of new leads, drafts and sends. Agencies can run separate workspaces per client.',
+    num: '08',
+    title: 'Track Progress. Drive Growth.',
+    text: 'Monitor new leads, email drafts, sent messages, and sales activities from one dashboard. Receive daily performance reports at 8 PM IST and manage separate workspaces for different clients.',
   },
 ];
 
@@ -49,6 +60,52 @@ const SOON = [
 
 export function HowItWorksPage() {
   useDocumentMeta('/how-it-works');
+  const stepsWrapRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const el = stepsWrapRef.current;
+    if (!el) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+    gsap.registerPlugin(ScrollTrigger);
+    const ctx = gsap.context(() => {
+      const pairs = gsap.utils.toArray<HTMLElement>('.hiw-step-pair', el);
+      pairs.forEach((pair) => {
+        const left = pair.querySelector('.hiw-step-left');
+        const right = pair.querySelector('.hiw-step-right');
+        const tl = gsap.timeline({
+          scrollTrigger: {
+            trigger: pair,
+            start: 'top 84%',
+            once: true,
+          },
+        });
+        if (left) {
+          tl.fromTo(
+            left,
+            { x: -90, opacity: 0 },
+            { x: 0, opacity: 1, duration: 0.72, ease: 'power3.out' }
+          );
+        }
+        if (right) {
+          tl.fromTo(
+            right,
+            { x: 90, opacity: 0 },
+            { x: 0, opacity: 1, duration: 0.72, ease: 'power3.out' },
+            '-=0.48'
+          );
+        }
+      });
+    }, el);
+
+    return () => ctx.revert();
+  }, []);
+
+  const stepPairs: [typeof STEPS[number], typeof STEPS[number]][] = [];
+  for (let i = 0; i < STEPS.length; i += 2) {
+    stepPairs.push([STEPS[i], STEPS[i + 1]]);
+  }
+
   return (
     <MarketingLayout>
       <div className="hiw-page-bg">
@@ -211,20 +268,33 @@ export function HowItWorksPage() {
               Access to CRM →
             </a>
           </div>
+        </div>
+      </section>
 
-          <ol className="hiw-steps-grid">
-            {STEPS.map((s, i) => (
-              <li key={s.title} className="hiw-step-card">
+      <section className="lp-section mk-section hiw-steps-band" ref={stepsWrapRef} aria-label="Step by step workflow">
+        <div className="hiw-steps-stack">
+          {stepPairs.map(([leftStep, rightStep]) => (
+            <div key={leftStep.num} className="hiw-step-pair">
+              <article className="hiw-step-card hiw-step-left">
                 <span className="hiw-step-num" aria-hidden>
-                  {i + 1}
+                  {leftStep.num}
                 </span>
                 <div>
-                  <h2 className="hiw-step-title">{s.title}</h2>
-                  <p className="hiw-step-text">{s.text}</p>
+                  <h2 className="hiw-step-title">{leftStep.title}</h2>
+                  <p className="hiw-step-text">{leftStep.text}</p>
                 </div>
-              </li>
-            ))}
-          </ol>
+              </article>
+              <article className="hiw-step-card hiw-step-right">
+                <span className="hiw-step-num" aria-hidden>
+                  {rightStep.num}
+                </span>
+                <div>
+                  <h2 className="hiw-step-title">{rightStep.title}</h2>
+                  <p className="hiw-step-text">{rightStep.text}</p>
+                </div>
+              </article>
+            </div>
+          ))}
         </div>
       </section>
 
