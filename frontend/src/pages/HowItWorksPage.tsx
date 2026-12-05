@@ -11,51 +11,59 @@ import { useDocumentMeta } from '../marketing/seo';
 const STEPS = [
   {
     num: '01',
+    chapter: 'Chapter 01 · Warming the Engine',
     img: '/hiw-step-01.png',
     title: 'Get Ready to Connect',
-    text: "Prepare your business email for outreach with a gradual sending process. WarmPulse helps build your email reputation so your messages have a better chance of reaching customers' inboxes.",
+    text: 'Before a single pitch leaves your outbox, your domain needs trust. Day by day on the calendar, WarmPulse steadily turns up the heat — building real sender reputation so your emails land in the primary inbox, never the spam folder.',
   },
   {
     num: '02',
+    chapter: 'Chapter 02 · Aiming the Lens',
     img: '/hiw-step-02.png',
     title: 'Define Your Audience',
-    text: "Tell WarmPulse who you're looking for. Choose your target industries and locations to identify businesses that match your ideal customer profile.",
+    text: 'Next, you hand the magnifying glass to WarmPulse. Tell it what you sell, which industries need it, and which cities or regions matter most — turning a noisy market into a sharp map of ideal buyers.',
   },
   {
     num: '03',
+    chapter: 'Chapter 03 · Filtering the Noise',
     img: '/hiw-step-03.png',
     title: 'Find Your Next Customer',
-    text: 'Discover potential customers through web searches and Google Maps. WarmPulse automatically filters out irrelevant listings so you can focus on genuine business opportunities.',
+    text: 'WarmPulse scans live web searches and Google Maps for real storefronts, then pours every result through an automatic filter — stripping out directories, aggregators, and competitors so only genuine prospects remain.',
   },
   {
     num: '04',
+    chapter: 'Chapter 04 · Reading Between the Lines',
     img: '/hiw-step-04.png',
     title: 'Discover Business Opportunities',
-    text: 'Let AI analyze business websites to identify strengths and improvement areas. Get insights into website performance, mobile experience, Google visibility, contact options, and content, along with a potential score from 0–100.',
+    text: "Our AI agent visits each prospect's website like a sharp analyst — checking mobile experience, speed, Google visibility, contact paths, and content to score every business from 0–100 and pinpoint where you can help.",
   },
   {
     num: '05',
+    chapter: 'Chapter 05 · Putting Names to Faces',
     img: '/hiw-step-05.png',
     title: 'Connect with the Right People',
-    text: 'Find available business email addresses and phone numbers through websites and Google Maps. Keep your lead database organized with relevant contact information and optional external lookup integrations.',
+    text: 'Every qualified company becomes a clean, verified contact card. WarmPulse pulls real email addresses and phone numbers directly from their website and Maps — with optional Apollo or Scalelist enrichment — without ever guessing.',
   },
   {
     num: '06',
+    chapter: 'Chapter 06 · The Spark of Personalization',
     img: '/hiw-step-06.png',
     title: 'Make Every Message Personal',
-    text: "Generate personalized outreach emails based on each business's specific needs and improvement opportunities. Create meaningful first impressions instead of sending generic messages.",
+    text: "Forget copy-paste templates. Guided by the exact gaps uncovered on their site, WarmPulse crafts a thoughtful, tailored first email that speaks directly to each business's real needs.",
   },
   {
     num: '07',
+    chapter: 'Chapter 07 · You Hold the Final Say',
     img: '/hiw-step-07.png',
     title: 'Approve and Reach Out',
-    text: 'Review every AI-generated email before sending. Approve the messages you like and send them directly through your connected mailbox, with an unsubscribe option.',
+    text: 'Nothing goes out behind your back. Review each draft in one click, tweak any line you like, and hit Send — delivering straight from your connected mailbox with a clean unsubscribe link built in.',
   },
   {
     num: '08',
+    chapter: 'Chapter 08 · Momentum Compounds',
     img: '/hiw-step-08.png',
     title: 'Track Progress. Drive Growth.',
-    text: 'Monitor new leads, email drafts, sent messages, and sales activities from one dashboard. Receive daily performance reports at 8 PM IST and manage separate workspaces for different clients.',
+    text: 'From one calm dashboard, watch new leads, drafts, sends, and replies turn into pipeline. Every evening at 8 PM IST your daily digest arrives — and agencies can run dedicated workspaces for every client.',
   },
 ];
 
@@ -275,17 +283,24 @@ export function HowItWorksPage() {
       </section>
 
       <section className="lp-section mk-section hiw-steps-band" ref={stepsWrapRef} aria-label="Step by step workflow">
+        <div className="hiw-story-head">
+          <span className="mk-sample-tag">The Journey</span>
+          <h2>From cold domain to booked conversations — eight chapters</h2>
+        </div>
         <div className="hiw-steps-stack">
           {STEPS.map((step, i) => {
             const mediaLeft = i % 2 === 1;
             return (
               <div key={step.num} className={`hiw-step-row${mediaLeft ? ' hiw-step-row-reverse' : ''}`}>
                 <article className={`hiw-step-card ${mediaLeft ? 'hiw-anim-right' : 'hiw-anim-left'}`}>
-                  <span className="hiw-step-num" aria-hidden>
-                    {step.num}
-                  </span>
+                  <div className="hiw-step-meta">
+                    <span className="hiw-step-num" aria-hidden>
+                      {step.num}
+                    </span>
+                    <span className="hiw-chapter">{step.chapter}</span>
+                  </div>
                   <div>
-                    <h2 className="hiw-step-title">{step.title}</h2>
+                    <h3 className="hiw-step-title">{step.title}</h3>
                     <p className="hiw-step-text">{step.text}</p>
                   </div>
                 </article>
