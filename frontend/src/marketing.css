@@ -387,68 +387,114 @@ a.lp-cta-rect { border-radius: 6px !important; }
   border-bottom: none;
 }
 
-/* Home page alternating White / Orange sections */
+/* Home page alternating White / Orange sections with wave transitions */
 .lp-home > section:nth-of-type(odd) {
   background: #ffffff;
   color: #111111;
 }
 
 .lp-home > section:nth-of-type(even) {
+  position: relative;
+  overflow: hidden;
   max-width: none !important;
   width: 100%;
+  padding-top: 96px;
+  padding-bottom: 96px;
   background: linear-gradient(135deg, #f97316 0%, #ea580c 100%);
   color: #ffffff;
 }
 
+.lp-home > section:nth-of-type(even)::before,
+.lp-home > section:nth-of-type(even)::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  width: 100%;
+  height: 44px;
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.lp-home > section:nth-of-type(even)::before {
+  top: -1px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1440 90' preserveAspectRatio='none'%3E%3Cpath fill='%23ffffff' d='M0,0 L1440,0 L1440,36 C1200,82 960,82 720,44 C480,6 240,6 0,48 Z'/%3E%3C/svg%3E");
+}
+
+.lp-home > section:nth-of-type(even)::after {
+  bottom: -1px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1440 90' preserveAspectRatio='none'%3E%3Cpath fill='%23ffffff' d='M0,42 C240,84 480,84 720,46 C960,8 1200,8 1440,54 L1440,90 L0,90 Z'/%3E%3C/svg%3E");
+}
+
 .lp-home > section:nth-of-type(even) > * {
+  position: relative;
+  z-index: 2;
   max-width: 1180px;
   margin-left: auto;
   margin-right: auto;
 }
 
-.lp-home > section:nth-of-type(even) h2,
-.lp-home > section:nth-of-type(even) h3,
-.lp-home > section:nth-of-type(even) strong,
-.lp-home > section:nth-of-type(even) blockquote,
-.lp-home > section:nth-of-type(even) figcaption,
-.lp-home > section:nth-of-type(even) .lp-section-sub,
-.lp-home > section:nth-of-type(even) p,
-.lp-home > section:nth-of-type(even) li,
-.lp-home > section:nth-of-type(even) small,
-.lp-home > section:nth-of-type(even) .mk-muted,
-.lp-home > section:nth-of-type(even) .mk-fine {
+.lp-home > section:nth-of-type(even) > h2,
+.lp-home > section:nth-of-type(even) > .lp-section-head h2,
+.lp-home > section:nth-of-type(even) > .lp-section-sub,
+.lp-home > section:nth-of-type(even) > .lp-section-head .lp-section-sub,
+.lp-home > section:nth-of-type(even) > .mk-fine {
   color: #ffffff;
 }
 
-.lp-home > section:nth-of-type(even) .lp-section-sub,
-.lp-home > section:nth-of-type(even) .mk-card p,
-.lp-home > section:nth-of-type(even) .mk-muted,
-.lp-home > section:nth-of-type(even) .mk-fine,
-.lp-home > section:nth-of-type(even) figcaption {
-  color: rgba(255, 255, 255, 0.92);
+.lp-home > section:nth-of-type(even) > .lp-section-head .mk-sample-tag {
+  background: rgba(255, 255, 255, 0.2);
+  border-color: rgba(255, 255, 255, 0.5);
+  color: #ffffff;
 }
 
+/* Cards inside orange sections stay crisp white with black text */
 .lp-home > section:nth-of-type(even) .mk-card,
 .lp-home > section:nth-of-type(even) .mk-audit,
 .lp-home > section:nth-of-type(even) .mk-built-card {
-  background: rgba(255, 255, 255, 0.14);
-  border-color: rgba(255, 255, 255, 0.34);
-  box-shadow: 0 12px 30px rgba(124, 45, 18, 0.22);
-}
-
-.lp-home > section:nth-of-type(even) .mk-sample-tag {
-  background: rgba(255, 255, 255, 0.18);
-  border-color: rgba(255, 255, 255, 0.45);
-  color: #ffffff;
-}
-
-.lp-home > section:nth-of-type(even) .mk-check {
   background: #ffffff;
-  color: #ea580c;
+  border-color: rgba(255, 255, 255, 0.9);
+  color: #111111;
+  box-shadow: 0 14px 34px -10px rgba(124, 45, 18, 0.28);
 }
 
-.lp-home > section:nth-of-type(even) a {
-  color: #ffffff;
+.lp-home > section:nth-of-type(even) .mk-card h3,
+.lp-home > section:nth-of-type(even) .mk-audit h3,
+.lp-home > section:nth-of-type(even) .mk-built-card h3,
+.lp-home > section:nth-of-type(even) .mk-card strong,
+.lp-home > section:nth-of-type(even) .mk-audit strong,
+.lp-home > section:nth-of-type(even) .mk-card blockquote {
+  color: #111111;
+}
+
+.lp-home > section:nth-of-type(even) .mk-card p,
+.lp-home > section:nth-of-type(even) .mk-card li,
+.lp-home > section:nth-of-type(even) .mk-audit p,
+.lp-home > section:nth-of-type(even) .mk-audit li,
+.lp-home > section:nth-of-type(even) .mk-built-card p,
+.lp-home > section:nth-of-type(even) .mk-card figcaption,
+.lp-home > section:nth-of-type(even) .mk-card .mk-muted,
+.lp-home > section:nth-of-type(even) .mk-audit small {
+  color: #33302c;
+}
+
+.lp-home > section:nth-of-type(even) .mk-card .mk-sample-tag,
+.lp-home > section:nth-of-type(even) .mk-audit .mk-sample-tag {
+  background: var(--accent-soft, #ffe8d6);
+  border-color: var(--accent-border, #f6c9a0);
+  color: var(--accent-ink, #9a3412);
+}
+
+.lp-home > section:nth-of-type(even) .mk-card .mk-check {
+  background: var(--accent-soft, #ffe8d6);
+  color: var(--accent-strong, #c2410c);
+}
+
+.lp-home > section:nth-of-type(even) .mk-card a,
+.lp-home > section:nth-of-type(even) .mk-audit a,
+.lp-home > section:nth-of-type(even) .mk-built-card a {
+  color: var(--accent-strong, #c2410c);
 }
 
 /* dedicated How It Works desktop landing hero (white background + orange accents) */
