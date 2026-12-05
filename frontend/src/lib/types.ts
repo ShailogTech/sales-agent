@@ -10,15 +10,28 @@ export type AgentKey = 'search' | 'profile' | 'copywright' | 'responder';
 /** Wire ids are integers; bundled demo data uses string ids ('lead-1'). */
 export type Id = string | number;
 
-/** Top-level pages — Home · To Do · Leads · Activity · Assistant · Warmup · Mail · Settings. */
+/** Top-level workspace module switcher modes. */
+export type ModuleKey = 'leads' | 'sales' | 'process';
+
+/** Top-level pages across Leads Automation, Sales Automation, and Process Automation. */
 export type PageKey =
   | 'home'
   | 'todo'
   | 'leads'
+  | 'approvals'
   | 'activity'
-  | 'assistant'
   | 'warmup'
   | 'mail'
+  | 'followups'
+  | 'tasks'
+  | 'whatsapp'
+  | 'calls'
+  | 'integrations'
+  | 'conversations'
+  | 'replies'
+  | 'triggers'
+  | 'notifications'
+  | 'assistant'
   | 'settings';
 
 /** Tabs inside the To Do page. */
@@ -77,6 +90,7 @@ export interface Lead {
   hasWebsite: boolean; // website / no-website categorization
   contactEmail: string; // scraped from their site ('' when none found)
   contactPhone?: string; // scraped from their site (missing when none found)
+  linkedinUrl?: string; // LinkedIn company or decision-maker URL
   findings: Finding[]; // website flaws + improvement recommendations
   description: string; // AI (Gemini) summary of what the company does — read from its site
 }
@@ -409,29 +423,47 @@ export interface Enrollment {
   startedAt: string;
 }
 
+export type TaskChannel = 'linkedin' | 'call' | 'whatsapp' | 'note';
+export type TaskPriority = 'low' | 'medium' | 'high';
+
 export interface OutreachTask {
   id: number;
   leadId: number | null;
   company: string;
-  channel: 'linkedin' | 'call' | 'whatsapp';
+  title?: string;
+  channel: TaskChannel;
+  priority?: TaskPriority;
   message: string;
+  notes?: string;
   url: string;
   phone: string;
   dueAt: string | null;
+  completedAt?: string | null;
+  createdAt?: string | null;
   status: 'open' | 'done' | 'skipped';
 }
 
 export interface WhatsAppMessage {
   id: number;
   leadId: number | null;
+  direction?: 'outbound' | 'inbound';
   company: string;
+  senderName?: string;
   toPhone: string;
   text: string;
-  status: 'draft' | 'queued' | 'sending' | 'sent' | 'rejected' | 'failed';
+  status: 'draft' | 'queued' | 'sending' | 'sent' | 'received' | 'rejected' | 'failed';
   scheduledFor: string | null;
   sentAt: string | null;
+  createdAt?: string | null;
   error: string;
   waMeLink: string;
+}
+
+export interface WhatsAppTemplate {
+  id: number;
+  name: string;
+  category: string;
+  body: string;
 }
 
 export interface WhatsAppStatus {
@@ -442,10 +474,172 @@ export interface WhatsAppStatus {
   error: string;
   sentToday: number;
   dailyCap: number;
+  inSite?: boolean;
+  sessionName?: string;
   /** WHO is linked (from the gateway session) — shown as the connection identity */
   phone?: string;
   pushName?: string;
   connectedAt?: string;
+}
+
+export type IntegrationProvider =
+  | 'linkedin'
+  | 'calendly'
+  | 'calcom'
+  | 'google_calendar'
+  | 'webhook'
+  | 'n8n'
+  | 'zapier'
+  | 'slack'
+  | 'teams'
+  | 'zoho_crm'
+  | 'hubspot'
+  | 'pipedrive'
+  | 'google_sheets';
+
+export interface IntegrationConnection {
+  id: number;
+  provider: IntegrationProvider;
+  providerLabel?: string;
+  name: string;
+  enabled: boolean;
+  targetUrl: string;
+  apiKey?: string;
+  apiKeyMasked?: string;
+  webhookToken?: string;
+  events: string[];
+  config: Record<string, unknown>;
+  lastSyncedAt: string | null;
+  lastError: string;
+}
+
+export type TriggerEvent =
+  | 'lead.created'
+  | 'lead.high_score'
+  | 'email.sent'
+  | 'reply.received'
+  | 'whatsapp.received'
+  | 'deal.stage_changed'
+  | 'meeting.booked'
+  | 'task.completed';
+
+export interface TriggerAction {
+  type:
+    | 'create_task'
+    | 'queue_whatsapp_draft'
+    | 'enroll_sequence'
+    | 'stop_sequences'
+    | 'change_deal_stage'
+    | 'notify'
+    | 'send_webhook'
+    | 'push_crm';
+  channel?: TaskChannel;
+  priority?: TaskPriority;
+  title?: string;
+  message?: string;
+  body?: string;
+  stage?: string;
+}
+
+export interface TriggerConditions {
+  minScore?: number | null;
+  industryContains?: string;
+  country?: string;
+  replyIntent?: string;
+  dealStage?: string;
+}
+
+export interface AutomationRule {
+  id: number;
+  name: string;
+  description: string;
+  event: TriggerEvent;
+  eventLabel?: string;
+  conditions: TriggerConditions;
+  actions: TriggerAction[];
+  enabled: boolean;
+  runCount: number;
+  lastTriggeredAt: string | null;
+}
+
+export interface RuleTemplate {
+  key: string;
+  name: string;
+  description: string;
+  event: TriggerEvent;
+  conditions: TriggerConditions;
+  actions: TriggerAction[];
+}
+
+export interface AutomationLog {
+  id: number;
+  ruleId: number | null;
+  ruleName: string;
+  event: string;
+  leadId: number | null;
+  company: string;
+  status: string;
+  summary: string;
+  createdAt: string;
+}
+
+export interface ConversationThreadSummary {
+  leadId: number;
+  company: string;
+  industry: string;
+  website: string;
+  contactEmail: string;
+  contactPhone: string;
+  linkedinUrl: string;
+  score: number;
+  dealStage: string;
+  counts: {
+    emails: number;
+    replies: number;
+    whatsapp: number;
+    tasks: number;
+  };
+  lastActivityAt: string | null;
+}
+
+export interface ConversationEvent {
+  id: string;
+  kind: string;
+  direction: 'inbound' | 'outbound' | 'internal';
+  channel: string;
+  status: string;
+  title: string;
+  body: string;
+  meta: string;
+  timestamp: string | null;
+}
+
+export interface ConversationDetail {
+  lead: {
+    id: number;
+    company: string;
+    industry: string;
+    website: string;
+    contactEmail: string;
+    contactPhone: string;
+    linkedinUrl: string;
+    score: number;
+    dealStage: string;
+    description: string;
+  };
+  events: ConversationEvent[];
+}
+
+export interface WorkspaceNotificationItem {
+  id: number;
+  kind: 'info' | 'reply' | 'whatsapp' | 'trigger' | 'meeting' | 'system';
+  title: string;
+  body: string;
+  linkPage: string;
+  linkSub: string;
+  leadId: number | null;
+  isRead: boolean;
+  createdAt: string;
 }
 
 /** Who the ICP engine hunts: buyers of our services, or peer agencies as

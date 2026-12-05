@@ -468,6 +468,18 @@ class PotentialViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         return Potential.objects.all()
 
+    def perform_update(self, serializer):
+        old_stage = serializer.instance.stage
+        obj = serializer.save()
+        if obj.stage != old_stage:
+            try:
+                from .automation import emit_event
+                emit_event('deal.stage_changed', lead=obj.lead, extra={
+                    'company': obj.company, 'dealStage': obj.stage, 'previousStage': old_stage,
+                })
+            except Exception:
+                pass
+
 
 class ReplyViewSet(viewsets.ModelViewSet):
     permission_classes = [IsWorkspaceAdminOrReadOnly]

@@ -138,6 +138,8 @@ services:
       REDIS_URL: redis://redis:6379/1
       # local LLM runtime (AI provider 'Ollama')
       OLLAMA_BASE_URL: http://ollama:11434/v1
+      OPENWA_URL: ${OPENWA_URL:-http://openwa:2785}
+      OPENWA_API_KEY: ${OPENWA_API_KEY:-warmpulse-openwa-internal}
       SEED_DEMO: ${SEED_DEMO:-0}
       ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
@@ -168,6 +170,8 @@ services:
       WARMUP_API_URL: http://fastapi:8001
       REDIS_URL: redis://redis:6379/1
       OLLAMA_BASE_URL: http://ollama:11434/v1
+      OPENWA_URL: ${OPENWA_URL:-http://openwa:2785}
+      OPENWA_API_KEY: ${OPENWA_API_KEY:-warmpulse-openwa-internal}
       SEED_DEMO: ${SEED_DEMO:-0}
       ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
@@ -253,12 +257,27 @@ services:
     volumes:
       - warmpulse_ollama_models:/root/.ollama
 
+  # --- In-site OpenWA WhatsApp gateway (github.com/rmyndharis/OpenWA) ---------
+  openwa:
+    build:
+      context: ./ops/openwa
+      dockerfile: Dockerfile
+    container_name: warmpulse-openwa
+    restart: unless-stopped
+    environment:
+      PORT: "2785"
+      API_KEY: ${OPENWA_API_KEY:-warmpulse-openwa-internal}
+    volumes:
+      - warmpulse_openwa_data:/app/data
+    networks:
+      - openwa-network
+
 networks:
   openwa-network:
     name: openwa-network
-    external: true   # created by the OpenWA gateway stack (/opt/OpenWA)
 
 volumes:
   warmpulse_pg_data:
   warmpulse_redis_data:
   warmpulse_ollama_models:
+  warmpulse_openwa_data:

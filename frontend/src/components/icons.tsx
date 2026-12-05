@@ -315,6 +315,25 @@ export const IconReport = ({ size, className }: IconProps) => (
   </svg>
 );
 
+export const IconPhone = ({ size, className }: IconProps) => (
+  <svg {...base(size, className)}>
+    <path d="M5.5 4.5h3l1.5 4-2 1.5a11.5 11.5 0 0 0 6 6l1.5-2 4 1.5v3A1.5 1.5 0 0 1 18 20C10.8 20 4 13.2 4 6a1.5 1.5 0 0 1 1.5-1.5Z" />
+  </svg>
+);
+
+export const IconBell = ({ size, className }: IconProps) => (
+  <svg {...base(size, className)}>
+    <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+    <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+  </svg>
+);
+
+export const IconBolt = ({ size, className }: IconProps) => (
+  <svg {...base(size, className)}>
+    <path d="M13 2.5 5.5 13h5.5l-1 8.5L18.5 11H13l0-8.5Z" />
+  </svg>
+);
+
 export const iconForAgent: Record<string, (p: IconProps) => JSX.Element> = {
   search: IconSearch,
   profile: IconProfile,

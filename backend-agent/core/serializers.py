@@ -5,7 +5,8 @@ from rest_framework import serializers
 
 from .ai import llm_ready_for
 from .lead_gate import lead_fetch_message, missing_lead_data
-from .models import (Enrollment, OutreachTask, Sequence, SequenceStep, WhatsAppMessage,
+from .models import (AutomationLog, AutomationRule, Enrollment, IntegrationConnection, OutreachTask,
+                     Sequence, SequenceStep, WhatsAppMessage, WhatsAppTemplate, WorkspaceNotification,
                      AgentConfig, AppSettings, ChatMessage, EmailDraft, EmailTemplate, Lead, Mailbox,
                      PipelineRun, Potential, Reply, SearchProfile)
 
@@ -33,12 +34,13 @@ class LeadSerializer(serializers.ModelSerializer):
     hasWebsite = serializers.BooleanField(source='has_website')
     contactEmail = serializers.CharField(source='contact_email', required=False, allow_blank=True)
     contactPhone = serializers.CharField(source='contact_phone', required=False, allow_blank=True)
+    linkedinUrl = serializers.CharField(source='linkedin_url', required=False, allow_blank=True)
 
     class Meta:
         model = Lead
         fields = ['id', 'company', 'industry', 'website', 'score', 'source', 'profiled',
-                  'state', 'country', 'hasWebsite', 'contactEmail', 'contactPhone', 'findings',
-                  'description', 'discovered', 'discoveredAt']
+                  'state', 'country', 'hasWebsite', 'contactEmail', 'contactPhone', 'linkedinUrl',
+                  'findings', 'description', 'discovered', 'discoveredAt']
 
     def get_discovered(self, obj):
         return rel_time(obj.created_at)
@@ -694,13 +696,16 @@ class EnrollmentSerializer(serializers.ModelSerializer):
 
 
 class OutreachTaskSerializer(serializers.ModelSerializer):
-    leadId = serializers.IntegerField(source='lead_id', read_only=True)
+    leadId = serializers.IntegerField(source='lead_id', required=False, allow_null=True)
     company = serializers.SerializerMethodField()
-    dueAt = serializers.DateTimeField(source='due_at', read_only=True)
+    dueAt = serializers.DateTimeField(source='due_at', required=False, allow_null=True)
+    completedAt = serializers.DateTimeField(source='completed_at', read_only=True)
+    createdAt = serializers.DateTimeField(source='created_at', read_only=True)
 
     class Meta:
         model = OutreachTask
-        fields = ['id', 'leadId', 'company', 'channel', 'message', 'url', 'phone', 'dueAt', 'status']
+        fields = ['id', 'leadId', 'company', 'title', 'channel', 'priority', 'message', 'notes',
+                  'url', 'phone', 'dueAt', 'completedAt', 'createdAt', 'status']
 
     def get_company(self, obj):
         return obj.lead.company if obj.lead_id and obj.lead else ''
@@ -708,16 +713,85 @@ class OutreachTaskSerializer(serializers.ModelSerializer):
 
 class WhatsAppMessageSerializer(serializers.ModelSerializer):
     leadId = serializers.IntegerField(source='lead_id', read_only=True)
+    senderName = serializers.CharField(source='sender_name', read_only=True)
     toPhone = serializers.CharField(source='to_phone', read_only=True)
     scheduledFor = serializers.DateTimeField(source='scheduled_for', read_only=True)
     sentAt = serializers.DateTimeField(source='sent_at', read_only=True)
+    createdAt = serializers.DateTimeField(source='created_at', read_only=True)
     waMeLink = serializers.SerializerMethodField()
 
     class Meta:
         model = WhatsAppMessage
-        fields = ['id', 'leadId', 'company', 'toPhone', 'text', 'status', 'scheduledFor', 'sentAt',
-                  'error', 'waMeLink']
+        fields = ['id', 'leadId', 'direction', 'company', 'senderName', 'toPhone', 'text',
+                  'status', 'scheduledFor', 'sentAt', 'createdAt', 'error', 'waMeLink']
 
     def get_waMeLink(self, obj):
         from .whatsapp import wa_me_link
         return wa_me_link(obj.to_phone, obj.text)
+
+
+class WhatsAppTemplateSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = WhatsAppTemplate
+        fields = ['id', 'name', 'category', 'body']
+
+
+class IntegrationConnectionSerializer(serializers.ModelSerializer):
+    providerLabel = serializers.CharField(source='get_provider_display', read_only=True)
+    targetUrl = serializers.CharField(source='target_url', required=False, allow_blank=True)
+    apiKey = serializers.CharField(source='api_key', required=False, allow_blank=True, write_only=True)
+    apiKeyMasked = serializers.SerializerMethodField()
+    webhookToken = serializers.CharField(source='webhook_token', read_only=True)
+    lastSyncedAt = serializers.DateTimeField(source='last_synced_at', read_only=True)
+    lastError = serializers.CharField(source='last_error', read_only=True)
+
+    class Meta:
+        model = IntegrationConnection
+        fields = ['id', 'provider', 'providerLabel', 'name', 'enabled', 'targetUrl', 'apiKey',
+                  'apiKeyMasked', 'webhookToken', 'events', 'config', 'lastSyncedAt', 'lastError']
+
+    def get_apiKeyMasked(self, obj):
+        return _mask(obj.api_key)
+
+    def update(self, instance, validated):
+        key = validated.pop('api_key', None)
+        if key is not None and not key.startswith(MASK):
+            instance.api_key = key
+        for k, v in validated.items():
+            setattr(instance, k, v)
+        instance.save()
+        return instance
+
+
+class AutomationRuleSerializer(serializers.ModelSerializer):
+    eventLabel = serializers.CharField(source='get_event_display', read_only=True)
+    runCount = serializers.IntegerField(source='run_count', read_only=True)
+    lastTriggeredAt = serializers.DateTimeField(source='last_triggered_at', read_only=True)
+
+    class Meta:
+        model = AutomationRule
+        fields = ['id', 'name', 'description', 'event', 'eventLabel', 'conditions', 'actions',
+                  'enabled', 'runCount', 'lastTriggeredAt']
+
+
+class AutomationLogSerializer(serializers.ModelSerializer):
+    ruleId = serializers.IntegerField(source='rule_id', read_only=True)
+    ruleName = serializers.CharField(source='rule_name', read_only=True)
+    leadId = serializers.IntegerField(source='lead_id', read_only=True)
+    createdAt = serializers.DateTimeField(source='created_at', read_only=True)
+
+    class Meta:
+        model = AutomationLog
+        fields = ['id', 'ruleId', 'ruleName', 'event', 'leadId', 'company', 'status', 'summary', 'createdAt']
+
+
+class WorkspaceNotificationSerializer(serializers.ModelSerializer):
+    leadId = serializers.IntegerField(source='lead_id', read_only=True)
+    linkPage = serializers.CharField(source='link_page', read_only=True)
+    linkSub = serializers.CharField(source='link_sub', read_only=True)
+    isRead = serializers.BooleanField(source='is_read', read_only=True)
+    createdAt = serializers.DateTimeField(source='created_at', read_only=True)
+
+    class Meta:
+        model = WorkspaceNotification
+        fields = ['id', 'kind', 'title', 'body', 'linkPage', 'linkSub', 'leadId', 'isRead', 'createdAt']

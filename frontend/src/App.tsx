@@ -8,12 +8,22 @@ import { Tutor } from './components/Tutor';
 import { Banner, Toaster, toast } from './components/feedback';
 import { HomePage } from './pages/HomePage';
 import { TodoPage } from './pages/TodoPage';
+import { ApprovalsPage } from './pages/ApprovalsPage';
+import { RepliesPage } from './pages/RepliesPage';
+import { TasksPage } from './pages/TasksPage';
 import { LeadsPage } from './pages/LeadsPage';
 import { ActivityPage } from './pages/ActivityPage';
 import { ChatPage } from './pages/ChatPage';
 import { WarmupPage } from './pages/WarmupPage';
 import { MailPage } from './pages/MailPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { FollowupsPage } from './pages/FollowupsPage';
+import { WhatsAppPage } from './pages/WhatsAppPage';
+import { CallsPage } from './pages/CallsPage';
+import { IntegrationsPage } from './pages/IntegrationsPage';
+import { ConversationsPage } from './pages/ConversationsPage';
+import { TriggersPage } from './pages/TriggersPage';
+import { NotificationsPage } from './pages/NotificationsPage';
 import { FormatScope } from './components/FormatScope';
 import { LoginPage } from './pages/LoginPage';
 import { AdminLoginPage } from './pages/AdminLoginPage';
@@ -443,10 +453,20 @@ function Shell({
                 {page === 'home' && <HomePage />}
                 {page === 'todo' && <TodoPage tab={sub} />}
                 {page === 'leads' && <LeadsPage tab={sub} />}
+                {page === 'approvals' && <ApprovalsPage />}
                 {page === 'activity' && <ActivityPage />}
-                {page === 'assistant' && <ChatPage />}
                 {page === 'warmup' && <WarmupPage />}
                 {page === 'mail' && <MailPage />}
+                {page === 'followups' && <FollowupsPage />}
+                {page === 'tasks' && <TasksPage />}
+                {page === 'whatsapp' && <WhatsAppPage />}
+                {page === 'calls' && <CallsPage />}
+                {page === 'integrations' && <IntegrationsPage />}
+                {page === 'conversations' && <ConversationsPage />}
+                {page === 'replies' && <RepliesPage />}
+                {page === 'triggers' && <TriggersPage />}
+                {page === 'notifications' && <NotificationsPage />}
+                {page === 'assistant' && <ChatPage />}
                 {page === 'settings' && <SettingsPage section={sub} />}
               </>
             )}

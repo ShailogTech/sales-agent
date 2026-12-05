@@ -1035,6 +1035,13 @@ def _run_cycle(triggered_by):
         lead.analysis['profiled_at'] = timezone.now().isoformat()
         lead.save()
         profiled_now.append(lead.pk)
+        try:
+            from .automation import emit_event
+            emit_event('lead.created', lead=lead, extra={'company': lead.company, 'score': lead.score})
+            if lead.score >= 70:
+                emit_event('lead.high_score', lead=lead, extra={'company': lead.company, 'score': lead.score})
+        except Exception:
+            pass
         # Phone rescue — a lead without a number is unusable for outreach.
         # Scalelist/Apollo need keys; Google Maps is free, so every freshly
         # profiled lead gets ONE immediate Maps lookup (matched by domain,

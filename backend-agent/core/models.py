@@ -213,6 +213,7 @@ class Lead(TenantOwned, Timestamped):
     description = models.TextField(blank=True)
     # "Do not contact" — stops every follow-up sequence for this lead (core.sequences)
     do_not_contact = models.BooleanField(default=False)
+    linkedin_url = models.CharField(max_length=400, blank=True)
 
     class Meta(TenantOwned.Meta):
         ordering = ['-created_at']
@@ -871,13 +872,19 @@ class Enrollment(TenantOwned, Timestamped):
 
 
 class OutreachTask(TenantOwned, Timestamped):
-    """Assisted outreach — a person does it (LinkedIn note, call, wa.me link).
+    """Assisted outreach & manual CRM tasks — LinkedIn note, call, wa.me link, or general task.
     LinkedIn is never automated."""
 
     class Channels(models.TextChoices):
         LINKEDIN = 'linkedin', 'LinkedIn'
         CALL = 'call', 'Call'
         WHATSAPP = 'whatsapp', 'WhatsApp link'
+        NOTE = 'note', 'General task'
+
+    class Priorities(models.TextChoices):
+        LOW = 'low', 'Low'
+        MEDIUM = 'medium', 'Medium'
+        HIGH = 'high', 'High'
 
     class Statuses(models.TextChoices):
         OPEN = 'open', 'Open'
@@ -887,11 +894,15 @@ class OutreachTask(TenantOwned, Timestamped):
     lead = models.ForeignKey(Lead, null=True, blank=True, on_delete=models.SET_NULL, related_name='tasks')
     enrollment = models.ForeignKey(Enrollment, null=True, blank=True, on_delete=models.SET_NULL,
                                    related_name='tasks')
-    channel = models.CharField(max_length=20, choices=Channels.choices)
+    title = models.CharField(max_length=240, blank=True)
+    channel = models.CharField(max_length=20, choices=Channels.choices, default=Channels.NOTE)
+    priority = models.CharField(max_length=16, choices=Priorities.choices, default=Priorities.MEDIUM)
     message = models.TextField(blank=True)
+    notes = models.TextField(blank=True)
     url = models.CharField(max_length=1000, blank=True)
     phone = models.CharField(max_length=40, blank=True)
     due_at = models.DateTimeField(null=True, blank=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
     status = models.CharField(max_length=20, choices=Statuses.choices, default=Statuses.OPEN)
 
     class Meta(TenantOwned.Meta):
@@ -899,14 +910,19 @@ class OutreachTask(TenantOwned, Timestamped):
 
 
 class WhatsAppMessage(TenantOwned, Timestamped):
-    """A WhatsApp message sent through the opt-in open-wa sidecar
-    (core.whatsapp).  Always needs a human approval — never auto-approved."""
+    """A WhatsApp message sent or received through the in-site OpenWA gateway
+    (core.whatsapp). Outbound messages always require human approval."""
+
+    class Directions(models.TextChoices):
+        OUTBOUND = 'outbound', 'Outbound'
+        INBOUND = 'inbound', 'Inbound'
 
     class Statuses(models.TextChoices):
         DRAFT = 'draft', 'Draft'
         QUEUED = 'queued', 'Queued'
         SENDING = 'sending', 'Sending'
         SENT = 'sent', 'Sent'
+        RECEIVED = 'received', 'Received'
         REJECTED = 'rejected', 'Rejected'
         FAILED = 'failed', 'Failed'
 
@@ -914,8 +930,10 @@ class WhatsAppMessage(TenantOwned, Timestamped):
                              related_name='whatsapp_messages')
     enrollment = models.ForeignKey(Enrollment, null=True, blank=True, on_delete=models.SET_NULL,
                                    related_name='whatsapp_messages')
+    direction = models.CharField(max_length=16, choices=Directions.choices, default=Directions.OUTBOUND)
     company = models.CharField(max_length=200, blank=True)
-    to_phone = models.CharField(max_length=20)  # E.164
+    sender_name = models.CharField(max_length=200, blank=True)
+    to_phone = models.CharField(max_length=20)  # E.164 (peer phone for both outbound & inbound)
     text = models.TextField()
     status = models.CharField(max_length=20, choices=Statuses.choices, default=Statuses.DRAFT)
     scheduled_for = models.DateTimeField(null=True, blank=True)
@@ -924,6 +942,126 @@ class WhatsAppMessage(TenantOwned, Timestamped):
 
     class Meta(TenantOwned.Meta):
         ordering = ['-updated_at']
+
+
+class WhatsAppTemplate(TenantOwned, Timestamped):
+    """Reusable WhatsApp message templates with {{company}} / {{sender_name}} placeholders."""
+
+    name = models.CharField(max_length=160)
+    category = models.CharField(max_length=60, default='followup')
+    body = models.TextField()
+
+    class Meta(TenantOwned.Meta):
+        ordering = ['name', 'id']
+
+    def __str__(self):
+        return self.name
+
+
+class IntegrationConnection(TenantOwned, Timestamped):
+    """Workspace-level business software & outreach integrations."""
+
+    class Providers(models.TextChoices):
+        LINKEDIN = 'linkedin', 'LinkedIn Workflow'
+        CALENDLY = 'calendly', 'Calendly'
+        CALCOM = 'calcom', 'Cal.com'
+        GCAL = 'google_calendar', 'Google Calendar'
+        WEBHOOK = 'webhook', 'Outgoing Webhook'
+        N8N = 'n8n', 'n8n Automation'
+        ZAPIER = 'zapier', 'Zapier'
+        SLACK = 'slack', 'Slack'
+        TEAMS = 'teams', 'Microsoft Teams'
+        ZOHO_CRM = 'zoho_crm', 'Zoho CRM'
+        HUBSPOT = 'hubspot', 'HubSpot'
+        PIPEDRIVE = 'pipedrive', 'Pipedrive'
+        GOOGLE_SHEETS = 'google_sheets', 'Google Sheets'
+
+    provider = models.CharField(max_length=40, choices=Providers.choices)
+    name = models.CharField(max_length=160, blank=True)
+    enabled = models.BooleanField(default=True)
+    target_url = models.CharField(max_length=1000, blank=True)
+    api_key = models.CharField(max_length=500, blank=True)
+    webhook_token = models.CharField(max_length=64, blank=True, db_index=True)
+    events = models.JSONField(default=list, blank=True)
+    config = models.JSONField(default=dict, blank=True)
+    last_synced_at = models.DateTimeField(null=True, blank=True)
+    last_error = models.CharField(max_length=500, blank=True)
+
+    class Meta(TenantOwned.Meta):
+        ordering = ['provider', 'id']
+
+    def __str__(self):
+        return f'{self.provider} ({self.name or "default"})'
+
+
+class AutomationRule(TenantOwned, Timestamped):
+    """Process Automation — Event -> Condition -> Action workflow trigger."""
+
+    class Events(models.TextChoices):
+        LEAD_CREATED = 'lead.created', 'Lead discovered'
+        LEAD_HIGH_SCORE = 'lead.high_score', 'High-fit lead scored'
+        EMAIL_SENT = 'email.sent', 'Outreach email sent'
+        REPLY_RECEIVED = 'reply.received', 'Email reply received'
+        WHATSAPP_RECEIVED = 'whatsapp.received', 'WhatsApp message received'
+        DEAL_STAGE_CHANGED = 'deal.stage_changed', 'Deal stage changed'
+        MEETING_BOOKED = 'meeting.booked', 'Meeting booked'
+        TASK_COMPLETED = 'task.completed', 'Task marked done'
+
+    name = models.CharField(max_length=200)
+    description = models.CharField(max_length=400, blank=True)
+    event = models.CharField(max_length=40, choices=Events.choices)
+    conditions = models.JSONField(default=dict, blank=True)
+    actions = models.JSONField(default=list, blank=True)
+    enabled = models.BooleanField(default=True)
+    run_count = models.PositiveIntegerField(default=0)
+    last_triggered_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta(TenantOwned.Meta):
+        ordering = ['-enabled', '-updated_at']
+
+    def __str__(self):
+        return f'{self.name} ({self.event})'
+
+
+class AutomationLog(TenantOwned, Timestamped):
+    """Audit trail of executed AutomationRule triggers."""
+
+    rule = models.ForeignKey(AutomationRule, null=True, blank=True, on_delete=models.SET_NULL,
+                             related_name='logs')
+    rule_name = models.CharField(max_length=200)
+    event = models.CharField(max_length=40)
+    lead = models.ForeignKey(Lead, null=True, blank=True, on_delete=models.SET_NULL,
+                             related_name='automation_logs')
+    company = models.CharField(max_length=200, blank=True)
+    status = models.CharField(max_length=20, default='ok')
+    summary = models.CharField(max_length=500, blank=True)
+
+    class Meta(TenantOwned.Meta):
+        ordering = ['-created_at']
+
+
+class WorkspaceNotification(TenantOwned, Timestamped):
+    """Persisted in-app notifications surfaced in TopBar bell & Notifications center."""
+
+    class Kinds(models.TextChoices):
+        INFO = 'info', 'Info'
+        REPLY = 'reply', 'Reply'
+        WHATSAPP = 'whatsapp', 'WhatsApp'
+        TRIGGER = 'trigger', 'Automation trigger'
+        MEETING = 'meeting', 'Meeting booked'
+        SYSTEM = 'system', 'System'
+
+    kind = models.CharField(max_length=24, choices=Kinds.choices, default=Kinds.INFO)
+    title = models.CharField(max_length=240)
+    body = models.CharField(max_length=500, blank=True)
+    link_page = models.CharField(max_length=40, blank=True)
+    link_sub = models.CharField(max_length=60, blank=True)
+    lead = models.ForeignKey(Lead, null=True, blank=True, on_delete=models.SET_NULL,
+                             related_name='notifications')
+    is_read = models.BooleanField(default=False, db_index=True)
+
+    class Meta(TenantOwned.Meta):
+        ordering = ['is_read', '-created_at']
 
 
 class PlatformSession(models.Model):

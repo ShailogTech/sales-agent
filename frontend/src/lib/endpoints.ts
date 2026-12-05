@@ -23,11 +23,16 @@ import type { TwoFactorStatus } from './platform';
 import type {
   AgentConfig,
   AgentKey,
+  AutomationLog,
+  AutomationRule,
   ChatMessage,
+  ConversationDetail,
+  ConversationThreadSummary,
   EmailDraft,
   EmailTemplate,
   Enrollment,
   Id,
+  IntegrationConnection,
   Lead,
   Mailbox,
   MailboxInput,
@@ -38,11 +43,16 @@ import type {
   PipelineRunRecord,
   PipelineStatus,
   Reply,
+  RuleTemplate,
   SearchProfile,
   Sequence,
   SettingsState,
+  TaskChannel,
+  TaskPriority,
   WhatsAppMessage,
   WhatsAppStatus,
+  WhatsAppTemplate,
+  WorkspaceNotificationItem,
 } from './types';
 
 const DEMO_ONLY = 'This is the offline demo. Connect your workspace to do that.';
@@ -520,15 +530,34 @@ export async function getSequences(): Promise<Sequence[]> {
   return request<Sequence[]>('/sequences/');
 }
 
+export async function createSequence(body: Partial<Sequence>): Promise<Result<Sequence>> {
+  if (await inDemo()) return demoFail();
+  return attempt(() => request<Sequence>('/sequences/', post(body)));
+}
+
 /** Save a sequence (name / active / the whole step list, renumbered 1..n). */
 export async function saveSequence(seq: Sequence): Promise<Result<Sequence>> {
   if (await inDemo()) return demoFail();
   return attempt(() => request<Sequence>(`/sequences/${seq.id}/`, put(seq)));
 }
 
-export async function getEnrollments(leadId?: number): Promise<Enrollment[]> {
+export async function deleteSequence(id: number): Promise<Result<unknown>> {
+  if (await inDemo()) return demoFail();
+  return attempt(() => request(`/sequences/${id}/`, { method: 'DELETE' }));
+}
+
+export async function getEnrollments(leadId?: number, status?: string): Promise<Enrollment[]> {
   if (await inDemo()) return [];
-  return request<Enrollment[]>(leadId ? `/enrollments/?lead=${leadId}` : '/enrollments/');
+  const params = new URLSearchParams();
+  if (leadId) params.set('lead', String(leadId));
+  if (status) params.set('status', status);
+  const qs = params.toString();
+  return request<Enrollment[]>(`/enrollments/${qs ? `?${qs}` : ''}`);
+}
+
+export async function enrollLeadInSequence(leadId: number, sequenceId?: number): Promise<Result<Enrollment>> {
+  if (await inDemo()) return demoFail();
+  return attempt(() => request<Enrollment>('/enrollments/', post({ leadId, sequenceId })));
 }
 
 export async function stopEnrollment(id: number): Promise<Result<Enrollment>> {
@@ -536,19 +565,76 @@ export async function stopEnrollment(id: number): Promise<Result<Enrollment>> {
   return attempt(() => request<Enrollment>(`/enrollments/${id}/stop/`, post()));
 }
 
-export async function getTasks(status: 'open' | 'all' = 'open'): Promise<OutreachTask[]> {
+export async function getTasks(
+  status: 'open' | 'due_today' | 'done' | 'skipped' | 'all' = 'open',
+  channel?: string,
+): Promise<OutreachTask[]> {
   if (await inDemo()) return [];
-  return request<OutreachTask[]>(`/tasks/?status=${status}`);
+  const params = new URLSearchParams({ status });
+  if (channel) params.set('channel', channel);
+  return request<OutreachTask[]>(`/tasks/?${params.toString()}`);
 }
 
-export async function updateTask(id: number, action: 'done' | 'skip'): Promise<Result<OutreachTask>> {
+export async function createTask(body: {
+  leadId?: number | null;
+  title?: string;
+  channel: TaskChannel;
+  priority?: TaskPriority;
+  message?: string;
+  notes?: string;
+  phone?: string;
+  url?: string;
+  dueAt?: string;
+}): Promise<Result<OutreachTask>> {
+  if (await inDemo()) return demoFail();
+  return attempt(() => request<OutreachTask>('/tasks/', post(body)));
+}
+
+export async function patchTask(
+  id: number,
+  body: Partial<Pick<OutreachTask, 'title' | 'notes' | 'message' | 'priority' | 'url' | 'phone'>>,
+): Promise<Result<OutreachTask>> {
+  if (await inDemo()) return demoFail();
+  return attempt(() =>
+    request<OutreachTask>(`/tasks/${id}/`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
+  );
+}
+
+export async function deleteTask(id: number): Promise<Result<unknown>> {
+  if (await inDemo()) return demoFail();
+  return attempt(() => request(`/tasks/${id}/`, { method: 'DELETE' }));
+}
+
+export async function updateTask(
+  id: number,
+  action: 'done' | 'skip' | 'reopen',
+): Promise<Result<OutreachTask>> {
   if (await inDemo()) return demoFail();
   return attempt(() => request<OutreachTask>(`/tasks/${id}/${action}/`, post()));
 }
 
-export async function getWhatsAppMessages(status = 'draft'): Promise<WhatsAppMessage[]> {
+export async function getWhatsAppMessages(status = '', direction = ''): Promise<WhatsAppMessage[]> {
   if (await inDemo()) return [];
-  return request<WhatsAppMessage[]>(`/whatsapp/messages/?status=${status}`);
+  const params = new URLSearchParams();
+  if (status) params.set('status', status);
+  if (direction) params.set('direction', direction);
+  const qs = params.toString();
+  return request<WhatsAppMessage[]>(`/whatsapp/messages/${qs ? `?${qs}` : ''}`);
+}
+
+export async function createWhatsAppDraft(body: {
+  leadId?: number | null;
+  phone: string;
+  company?: string;
+  text: string;
+  approveNow?: boolean;
+}): Promise<Result<WhatsAppMessage>> {
+  if (await inDemo()) return demoFail();
+  return attempt(() => request<WhatsAppMessage>('/whatsapp/messages/', post(body)));
 }
 
 export async function actOnWhatsApp(
@@ -562,16 +648,38 @@ export async function actOnWhatsApp(
   );
 }
 
-export async function getWhatsAppStatus(): Promise<WhatsAppStatus> {
+export async function getWhatsAppStatus(probe = false): Promise<WhatsAppStatus> {
   if (await inDemo()) {
     return { enabled: false, reachable: false, connected: false, state: '', error: '', sentToday: 0, dailyCap: 20 };
   }
-  return request<WhatsAppStatus>('/whatsapp/status/', undefined, 20_000);
+  return request<WhatsAppStatus>(`/whatsapp/status/${probe ? '?probe=1' : ''}`, undefined, 20_000);
 }
 
 export async function getWhatsAppQr(): Promise<{ qr: string; error: string }> {
   if (await inDemo()) return { qr: '', error: DEMO_ONLY };
   return request('/whatsapp/qr/', undefined, 20_000);
+}
+
+export async function logoutWhatsApp(): Promise<Result<{ ok: boolean; detail: string }>> {
+  if (await inDemo()) return demoFail();
+  return attempt(() => request('/whatsapp/logout/', post()));
+}
+
+export async function getWhatsAppTemplates(): Promise<WhatsAppTemplate[]> {
+  if (await inDemo()) return [];
+  return request<WhatsAppTemplate[]>('/whatsapp/templates/');
+}
+
+export async function createWhatsAppTemplate(
+  body: Omit<WhatsAppTemplate, 'id'>,
+): Promise<Result<WhatsAppTemplate>> {
+  if (await inDemo()) return demoFail();
+  return attempt(() => request<WhatsAppTemplate>('/whatsapp/templates/', post(body)));
+}
+
+export async function deleteWhatsAppTemplate(id: number): Promise<Result<unknown>> {
+  if (await inDemo()) return demoFail();
+  return attempt(() => request(`/whatsapp/templates/${id}/`, { method: 'DELETE' }));
 }
 
 export async function testWhatsApp(to: string): Promise<Result<{ ok: boolean; to?: string }>> {
@@ -583,4 +691,138 @@ export async function testWhatsApp(to: string): Promise<Result<{ ok: boolean; to
 export async function optOutWhatsApp(body: { leadId?: number; phone?: string }): Promise<Result<{ ok: boolean; phone: string }>> {
   if (await inDemo()) return demoFail();
   return attempt(() => request('/whatsapp/opt_out/', post(body)));
+}
+
+/* ---------------- Sales & Process Automation (Integrations, Triggers, Conversations, Notifications) ---------------- */
+
+export async function getConversations(q = '', channel = ''): Promise<ConversationThreadSummary[]> {
+  if (await inDemo()) return [];
+  const params = new URLSearchParams();
+  if (q) params.set('q', q);
+  if (channel) params.set('channel', channel);
+  const qs = params.toString();
+  return request<ConversationThreadSummary[]>(`/conversations/${qs ? `?${qs}` : ''}`);
+}
+
+export async function getConversationDetail(leadId: number): Promise<ConversationDetail> {
+  return request<ConversationDetail>(`/conversations/${leadId}/`);
+}
+
+export async function postConversationEntry(
+  leadId: number,
+  body: { channel: 'email' | 'whatsapp' | 'note'; subject?: string; body: string; approveNow?: boolean; markDone?: boolean },
+): Promise<Result<{ ok: boolean; kind: string; id: number }>> {
+  if (await inDemo()) return demoFail();
+  return attempt(() => request(`/conversations/${leadId}/`, post(body)));
+}
+
+export async function getNotifications(unreadOnly = false): Promise<{
+  unreadCount: number;
+  items: WorkspaceNotificationItem[];
+}> {
+  if (await inDemo()) return { unreadCount: 0, items: [] };
+  return request(`/notifications/${unreadOnly ? '?unread=1' : ''}`);
+}
+
+export async function markNotificationRead(id: number): Promise<Result<{ ok: boolean }>> {
+  if (await inDemo()) return demoFail();
+  return attempt(() => request(`/notifications/${id}/read/`, post()));
+}
+
+export async function markAllNotificationsRead(): Promise<Result<{ ok: boolean; updated: number }>> {
+  if (await inDemo()) return demoFail();
+  return attempt(() => request('/notifications/read_all/', post()));
+}
+
+export async function getTriggers(): Promise<AutomationRule[]> {
+  if (await inDemo()) return [];
+  return request<AutomationRule[]>('/triggers/');
+}
+
+export async function getTriggerTemplates(): Promise<RuleTemplate[]> {
+  if (await inDemo()) return [];
+  return request<RuleTemplate[]>('/triggers/templates/');
+}
+
+export async function getTriggerLogs(): Promise<AutomationLog[]> {
+  if (await inDemo()) return [];
+  return request<AutomationLog[]>('/triggers/logs/');
+}
+
+export async function createTriggerFromTemplate(templateKey: string): Promise<Result<AutomationRule>> {
+  if (await inDemo()) return demoFail();
+  return attempt(() => request<AutomationRule>('/triggers/', post({ templateKey })));
+}
+
+export async function createTrigger(
+  body: Omit<AutomationRule, 'id' | 'runCount' | 'lastTriggeredAt' | 'eventLabel'>,
+): Promise<Result<AutomationRule>> {
+  if (await inDemo()) return demoFail();
+  return attempt(() => request<AutomationRule>('/triggers/', post(body)));
+}
+
+export async function updateTrigger(
+  id: number,
+  body: Partial<AutomationRule>,
+): Promise<Result<AutomationRule>> {
+  if (await inDemo()) return demoFail();
+  return attempt(() => request<AutomationRule>(`/triggers/${id}/`, put(body)));
+}
+
+export async function deleteTrigger(id: number): Promise<Result<unknown>> {
+  if (await inDemo()) return demoFail();
+  return attempt(() => request(`/triggers/${id}/`, { method: 'DELETE' }));
+}
+
+export async function getIntegrations(): Promise<IntegrationConnection[]> {
+  if (await inDemo()) return [];
+  return request<IntegrationConnection[]>('/integrations/');
+}
+
+export async function createIntegration(
+  body: Partial<IntegrationConnection>,
+): Promise<Result<IntegrationConnection>> {
+  if (await inDemo()) return demoFail();
+  return attempt(() => request<IntegrationConnection>('/integrations/', post(body)));
+}
+
+export async function updateIntegration(
+  id: number,
+  body: Partial<IntegrationConnection>,
+): Promise<Result<IntegrationConnection>> {
+  if (await inDemo()) return demoFail();
+  return attempt(() => request<IntegrationConnection>(`/integrations/${id}/`, put(body)));
+}
+
+export async function deleteIntegration(id: number): Promise<Result<unknown>> {
+  if (await inDemo()) return demoFail();
+  return attempt(() => request(`/integrations/${id}/`, { method: 'DELETE' }));
+}
+
+export async function testIntegration(
+  id: number,
+): Promise<Result<{ ok: boolean; detail: string; webhookPath?: string }>> {
+  if (await inDemo()) return demoFail();
+  return attempt(() => request(`/integrations/${id}/test/`, post(), 25_000));
+}
+
+export async function syncIntegration(
+  id: number,
+  minScore = 60,
+): Promise<Result<{ ok: boolean; created?: number; skipped?: number; pushed?: number; errors?: string[] }>> {
+  if (await inDemo()) return demoFail();
+  return attempt(() => request(`/integrations/${id}/sync/`, post({ minScore }), 30_000));
+}
+
+export async function importLeadsCsv(csv: string): Promise<Result<{ ok: boolean; created: number; skipped: number }>> {
+  if (await inDemo()) return demoFail();
+  return attempt(() => request('/leads/import_csv/', post({ csv }), 30_000));
+}
+
+export async function queueLinkedInTaskForLead(
+  leadId: Id,
+  body: { linkedinUrl?: string; note?: string; priority?: TaskPriority } = {},
+): Promise<Result<OutreachTask>> {
+  if (await inDemo()) return demoFail();
+  return attempt(() => request<OutreachTask>(`/leads/${leadId}/linkedin_task/`, post(body)));
 }

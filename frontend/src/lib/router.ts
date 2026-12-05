@@ -1,15 +1,60 @@
 import { useEffect, useState } from 'react';
-import type { PageKey } from './types';
+import type { ModuleKey, PageKey } from './types';
 
 /**
  * Path router — /page or /page/sub (e.g. /leads/board, /settings/email).
- * No library: six pages, one optional sub-key. Uses the History API
- * (pushState + popstate) so URLs have no hash fragment. The dev server
- * and the nginx gateway both fall back to /index.html for unknown paths.
+ * Uses the History API (pushState + popstate) so URLs have no hash fragment.
+ * Also maps each PageKey to one of the 3 top-level workspace modules:
+ *   Leads Automation · Sales Automation · Process Automation.
  */
 
-const PAGES: PageKey[] = ['home', 'todo', 'leads', 'activity', 'assistant', 'warmup', 'mail', 'settings'];
-const LEGACY_TODO_TABS = new Set(['approvals', 'replies', 'tasks']);
+const PAGES: PageKey[] = [
+  'home',
+  'todo',
+  'leads',
+  'approvals',
+  'activity',
+  'warmup',
+  'mail',
+  'followups',
+  'tasks',
+  'whatsapp',
+  'calls',
+  'integrations',
+  'conversations',
+  'replies',
+  'triggers',
+  'notifications',
+  'assistant',
+  'settings',
+];
+
+const SALES_PAGES = new Set<PageKey>(['followups', 'tasks', 'whatsapp', 'calls', 'integrations']);
+const PROCESS_PAGES = new Set<PageKey>(['conversations', 'replies', 'triggers', 'notifications']);
+
+let lastActiveModule: ModuleKey = 'leads';
+
+export function moduleForPage(page: PageKey): ModuleKey {
+  if (SALES_PAGES.has(page)) {
+    lastActiveModule = 'sales';
+    return 'sales';
+  }
+  if (PROCESS_PAGES.has(page)) {
+    lastActiveModule = 'process';
+    return 'process';
+  }
+  if (page === 'assistant' || page === 'settings') {
+    return lastActiveModule;
+  }
+  lastActiveModule = 'leads';
+  return 'leads';
+}
+
+export function defaultPageForModule(mod: ModuleKey): PageKey {
+  if (mod === 'sales') return 'followups';
+  if (mod === 'process') return 'conversations';
+  return 'home';
+}
 
 export interface Route {
   page: PageKey;
@@ -18,7 +63,12 @@ export interface Route {
 
 export function parseRoute(pathname = window.location.pathname): Route {
   const [page = '', sub = ''] = pathname.replace(/^\//, '').split('/');
-  if (LEGACY_TODO_TABS.has(page)) return { page: 'todo', sub: page };
+  // Map /todo/<sub-tab> cleanly to the dedicated page in the new 3-module structure
+  if (page === 'todo') {
+    if (sub === 'replies') return { page: 'replies', sub: '' };
+    if (sub === 'tasks') return { page: 'tasks', sub: '' };
+    return { page: 'approvals', sub: '' };
+  }
   return PAGES.includes(page as PageKey) ? { page: page as PageKey, sub } : { page: 'home', sub: '' };
 }
 
@@ -34,13 +84,29 @@ export function addNavigationGuard(fn: () => boolean): () => void {
 }
 
 export function navigate(page: PageKey, sub = ''): void {
-  // every dirty form gets a say; stop at the first refusal so the user is asked once
   for (const g of guards) if (!g()) return;
+  if (page === 'todo') {
+    if (sub === 'replies') {
+      navigate('replies');
+      return;
+    }
+    if (sub === 'tasks') {
+      navigate('tasks');
+      return;
+    }
+    navigate('approvals');
+    return;
+  }
   const next = `/${page}${sub ? `/${sub}` : ''}`;
   if (window.location.pathname !== next) {
     window.history.pushState(null, '', next);
     window.dispatchEvent(new PopStateEvent('popstate'));
   }
+}
+
+export function navigateModule(mod: ModuleKey): void {
+  lastActiveModule = mod;
+  navigate(defaultPageForModule(mod));
 }
 
 export function useRoute(): Route {
@@ -54,17 +120,13 @@ export function useRoute(): Route {
 }
 
 // ── admin console routing — slug-prefixed paths ───────────────────────────
-// Every admin URL carries the 6-digit slug: /<slug>/<page> (e.g. /666453/users).
-// Without the correct slug in the URL the console never renders.
 
-/** Extract the slug + page from a /<6-digits>/<page> pathname. */
 export function parseAdminRoute(pathname = window.location.pathname): { slug: string; page: string } | null {
   const m = pathname.match(/^\/(\d{6})(?:\/([a-z-]+))?\/?$/);
   if (!m) return null;
   return { slug: m[1], page: m[2] || 'overview' };
 }
 
-/** Navigate within the admin console — keeps the slug prefix. */
 export function navigateAdmin(slug: string, page: string): void {
   const next = `/${slug}/${page}`;
   if (window.location.pathname !== next) {
@@ -73,7 +135,6 @@ export function navigateAdmin(slug: string, page: string): void {
   }
 }
 
-/** Legacy /platform/<page> support — redirect to /<slug>/<page> if slug is known. */
 export function isLegacyPlatformPath(pathname = window.location.pathname): boolean {
   return pathname.startsWith('/platform/');
 }

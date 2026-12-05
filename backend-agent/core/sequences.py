@@ -158,6 +158,12 @@ def after_send(draft):
                 schedule_next(enr, draft.sent_at or timezone.now())
         else:
             enroll_after_send(draft)
+        if draft.lead_id:
+            from .automation import emit_event
+            emit_event('email.sent', lead=draft.lead, extra={
+                'subject': draft.subject, 'toEmail': draft.to_email,
+                'company': draft.company, 'sequenceStep': draft.sequence_step,
+            })
     except Exception as exc:  # sequences must never break sending
         log.warning('Sequence update after send failed for draft %s: %s', draft.pk, exc)
 
@@ -231,7 +237,27 @@ def on_reply(reply):
             Enrollment.objects.filter(pk=e.pk, status=E_.ACTIVE).update(
                 next_due_at=max(e.next_due_at, timezone.now()) + OOO_SHIFT)
         return 0
-    return sum(stop_enrollment(e, 'They replied') for e in qs)
+    stopped = sum(stop_enrollment(e, 'They replied') for e in qs)
+    try:
+        from .automation import emit_event
+        from .models import WorkspaceNotification
+        lead_obj = reply.lead or (reply.draft.lead if reply.draft_id else None)
+        if reply.needs_attention:
+            WorkspaceNotification.objects.create(
+                kind=WorkspaceNotification.Kinds.REPLY,
+                title=f'New reply from {reply.company}',
+                body=(reply.summary or reply.body_text or '')[:240],
+                link_page='replies',
+                lead=lead_obj,
+            )
+        emit_event('reply.received', lead=lead_obj, extra={
+            'company': reply.company,
+            'classification': reply.classification,
+            'fromEmail': reply.from_email,
+        })
+    except Exception as exc:
+        log.warning('Reply trigger hook failed for reply %s: %s', reply.pk, exc)
+    return stopped
 
 
 # ------------------------------------------------------------------

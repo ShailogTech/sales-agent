@@ -3,7 +3,8 @@
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
-from . import company_infer, company_scrape, google_auth, signup, unsubscribe, views, views_sequences as vs
+from . import (company_infer, company_scrape, google_auth, signup, unsubscribe,
+               views, views_crm as vc, views_sequences as vs)
 
 router = DefaultRouter()
 router.register('leads', views.LeadViewSet, basename='lead')
@@ -47,7 +48,9 @@ urlpatterns = [
     path('auth/google/verify/', google_auth.google_verify, name='google-verify'),
     # CRM — custom lead routes BEFORE the router (else 'export' is treated as a pk)
     path('leads/export/', views.leads_export, name='leads-export'),
+    path('leads/import_csv/', vc.leads_import_csv, name='leads-import-csv'),
     path('leads/<int:lead_id>/draft_email/', views.lead_draft_email, name='lead-draft-email'),
+    path('leads/<int:lead_id>/linkedin_task/', vc.linkedin_queue_lead, name='lead-linkedin-task'),
     path('report/generate/', views.report_generate, name='report-generate'),
     path('', include(router.urls)),
     # agents
@@ -103,14 +106,34 @@ urlpatterns = [
     path('enrollments/', vs.enrollments_list, name='enrollments'),
     path('enrollments/<int:enrollment_id>/stop/', vs.enrollment_stop, name='enrollment-stop'),
     path('tasks/', vs.tasks_list, name='tasks'),
+    path('tasks/<int:task_id>/', vs.task_detail, name='task-detail'),
     path('tasks/<int:task_id>/<str:action>/', vs.task_update, name='task-update'),
     path('whatsapp/messages/', vs.whatsapp_messages, name='whatsapp-messages'),
     path('whatsapp/messages/<int:msg_id>/<str:action>/', vs.whatsapp_message_action,
          name='whatsapp-message-action'),
     path('whatsapp/status/', vs.whatsapp_status, name='whatsapp-status'),
     path('whatsapp/qr/', vs.whatsapp_qr, name='whatsapp-qr'),
+    path('whatsapp/logout/', vs.whatsapp_logout, name='whatsapp-logout'),
+    path('whatsapp/templates/', vs.whatsapp_templates, name='whatsapp-templates'),
+    path('whatsapp/templates/<int:tpl_id>/', vs.whatsapp_template_detail, name='whatsapp-template-detail'),
     path('whatsapp/test/', vs.whatsapp_test, name='whatsapp-test'),
     path('whatsapp/opt_out/', vs.whatsapp_opt_out, name='whatsapp-opt-out'),
+    # Process Automation & Sales Integrations
+    path('conversations/', vc.conversations_list, name='conversations'),
+    path('conversations/<int:lead_id>/', vc.conversation_detail, name='conversation-detail'),
+    path('notifications/', vc.notifications_list, name='notifications'),
+    path('notifications/read_all/', vc.notifications_read_all, name='notifications-read-all'),
+    path('notifications/<int:notif_id>/read/', vc.notification_mark_read, name='notification-read'),
+    path('triggers/', vc.triggers_list, name='triggers'),
+    path('triggers/templates/', vc.trigger_templates, name='trigger-templates'),
+    path('triggers/logs/', vc.trigger_logs, name='trigger-logs'),
+    path('triggers/<int:rule_id>/', vc.trigger_detail, name='trigger-detail'),
+    path('integrations/', vc.integrations_list, name='integrations'),
+    path('integrations/<int:conn_id>/', vc.integration_detail, name='integration-detail'),
+    path('integrations/<int:conn_id>/test/', vc.integration_test, name='integration-test'),
+    path('integrations/<int:conn_id>/sync/', vc.integration_sync, name='integration-sync'),
+    path('webhooks/calendar/<str:token>/', vc.calendar_booking_webhook, name='calendar-webhook'),
+    path('webhooks/openwa/', vc.openwa_inbound_webhook, name='openwa-webhook'),
     # chat
     path('chat/', views.chat, name='chat'),
     # first-login setup wizard state (drives the chat onboarding UI)
