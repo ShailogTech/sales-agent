@@ -87,12 +87,12 @@ function PlanPicker({ tiers, currency, interval }: { tiers: Tier[]; currency: Cu
             items={tiers.map((t) => t.name)}
             defaultSelected={idx}
             onChange={pickFromWheel}
-            textColor="#8a8580"
-            activeColor="#fb923c"
+            textColor="#524d46"
+            activeColor="#ea580c"
             side="right"
             fontSize={2.4}
             blur={1.5}
-            inset={28}
+            inset={16}
             aria-label="Plan"
           />
         </div>
