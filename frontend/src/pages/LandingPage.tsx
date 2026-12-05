@@ -171,38 +171,60 @@ export function LandingPage({ onEnterDashboard }: { onEnterDashboard?: () => voi
       <section id="customers" className="lp-section mk-section lp-zoho-band">
         <div id="use-cases" className="lp-section-head">
           <span className="mk-sample-tag">Customers · Use cases</span>
-          <h2>Built for modern revenue teams</h2>
+          <h2>How teams turn WarmPulse into pipeline</h2>
           <p className="lp-section-sub">
-            How agencies, B2B SaaS teams, and regional businesses run outbound on WarmPulse.
+            Real-world outbound workflows from agencies, B2B SaaS teams, and regional service businesses.
           </p>
         </div>
         <div className="mk-grid-3">
           <article className="mk-card">
-            <h3>Agencies &amp; Studios</h3>
-            <p>Find local businesses with outdated websites or weak SEO and pitch concrete improvements at scale.</p>
+            <span className="mk-sample-tag">Web &amp; Digital Agencies</span>
+            <h3>BrightPixel Studio · Bengaluru</h3>
+            <p>
+              Swept 420 dental and dermatology clinics across South India, flagged missing mobile booking and slow pages, and booked 19 discovery calls in 3 weeks.
+            </p>
+            <p className="mk-muted mk-gap-top">420 leads audited · 19 calls booked</p>
+          </article>
+          <article className="mk-card mk-card-accent">
+            <span className="mk-sample-tag">B2B SaaS &amp; Fintech</span>
+            <h3>FinLedger Cloud · Mumbai</h3>
+            <p>
+              Described their automated GST &amp; payroll software once; WarmPulse targeted logistics and manufacturing firms while warming 4 sender inboxes to 98% placement.
+            </p>
+            <p className="mk-muted mk-gap-top">98% inbox placement · 3.4× reply lift</p>
           </article>
           <article className="mk-card">
-            <h3>B2B SaaS &amp; Services</h3>
-            <p>Turn your product description into daily buyer searches, audited leads, and high-deliverability campaigns.</p>
-          </article>
-          <article className="mk-card">
-            <h3>Sales &amp; Growth Ops</h3>
-            <p>Keep every sender domain healthy with automated warmup while managing replies in one CRM.</p>
+            <span className="mk-sample-tag">Commercial Services</span>
+            <h3>SunGrid Solar · Pune</h3>
+            <p>
+              Targeted cold-storage warehouses and textile plants across Maharashtra, pulled verified owner contacts, and queued tailored audits for one-click approval.
+            </p>
+            <p className="mk-muted mk-gap-top">68% open rate · 12 qualified RFQs</p>
           </article>
         </div>
 
-        <div id="testimonials" className="mk-grid-2 mk-gap-top">
+        <div id="testimonials" className="lp-section-head mk-gap-top">
+          <span className="mk-sample-tag">Testimonials</span>
+          <h2>What customers say</h2>
+        </div>
+        <div className="mk-grid-3">
           <figure className="mk-card mk-quote">
             <blockquote>
-              “WarmPulse replaced three separate tools for us — inbox warmup, lead research, and cold email drafting now run from one clean CRM.”
+              “WarmPulse replaced three separate tools for us — inbox warmup, lead research, and personalized cold email drafting now run from one clean CRM.”
             </blockquote>
-            <figcaption>— Growth Lead, B2B SaaS Agency</figcaption>
+            <figcaption>— Rohan Mehta, Founder at BrightPixel Studio</figcaption>
+          </figure>
+          <figure className="mk-card mk-quote">
+            <blockquote>
+              “We typed what we sell in onboarding and WarmPulse immediately started finding logistics and manufacturing buyers with verified contact details.”
+            </blockquote>
+            <figcaption>— Ananya Iyer, Head of Growth at FinLedger Cloud</figcaption>
           </figure>
           <figure className="mk-card mk-quote">
             <blockquote>
               “Having every draft cite a real gap on the prospect’s website doubled our reply rate while keeping our domain reputation at 99%.”
             </blockquote>
-            <figcaption>— Founder, Digital Marketing Studio</figcaption>
+            <figcaption>— Vikram Nair, Director at SunGrid Solar</figcaption>
           </figure>
         </div>
       </section>
