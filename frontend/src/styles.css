@@ -4137,7 +4137,7 @@ body:has(.save-bar) .tutor-card {
   display: grid;
   grid-template-columns: 0.92fr 1.18fr;
   align-items: center;
-  gap: 36px;
+  gap: 28px;
   /* no own background — lets the sunrise shade from .lp show through */
 }
 /* hero content paints above the aurora backdrop */
@@ -4145,6 +4145,9 @@ body:has(.save-bar) .tutor-card {
 .lp-hero-media {
   position: relative;
   z-index: 1;
+}
+.lp-hero-copy {
+  padding-left: 44px;
 }
 
 /* ---------- ReactBits "Aurora" — CSS port (no canvas) -----------------------
@@ -4897,6 +4900,9 @@ img, video, svg { max-width: 100%; }
     padding: 20px 18px 36px;
     gap: 26px;
     text-align: left;
+  }
+  .lp-hero-copy {
+    padding-left: 0;
   }
   .lp-hero-copy h1.lp-hero-line,
   .lp-hero-line {
