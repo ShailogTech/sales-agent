@@ -377,7 +377,7 @@ a.lp-cta-rect { border-radius: 6px !important; }
   border-bottom: 1px solid var(--border-soft, #edeae3);
 }
 
-/* dedicated How It Works desktop landing hero (orangish background + white outline clip art) */
+/* dedicated How It Works desktop landing hero (white background + orange accents) */
 .hiw-hero {
   position: relative;
   overflow: hidden;
@@ -387,18 +387,15 @@ a.lp-cta-rect { border-radius: 6px !important; }
   display: flex;
   align-items: center;
   padding: 32px 24px 36px;
-  background:
-    radial-gradient(90% 70% at 15% 15%, rgba(255, 255, 255, 0.16) 0%, transparent 55%),
-    radial-gradient(80% 60% at 85% 85%, rgba(194, 65, 12, 0.45) 0%, transparent 60%),
-    linear-gradient(135deg, #ea580c 0%, #f97316 52%, #fb923c 100%);
-  color: #ffffff;
+  background: #ffffff;
+  color: #111111;
 }
 
 .hiw-clipart {
   position: absolute;
   width: 136px;
   height: 136px;
-  color: rgba(255, 255, 255, 0.24);
+  color: rgba(249, 115, 22, 0.16);
   pointer-events: none;
   z-index: 0;
 }
@@ -423,7 +420,7 @@ a.lp-cta-rect { border-radius: 6px !important; }
 }
 
 .hiw-hero-inner h1 {
-  color: #ffffff;
+  color: #111111;
   margin: 0 0 14px;
 }
 
@@ -433,9 +430,9 @@ a.lp-cta-rect { border-radius: 6px !important; }
   font-weight: 800;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: #ffffff;
-  background: rgba(255, 255, 255, 0.16);
-  border: 1px solid rgba(255, 255, 255, 0.4);
+  color: var(--accent-ink, #9a3412);
+  background: var(--accent-soft, #ffe8d6);
+  border: 1px solid var(--accent-border, #f6c9a0);
   border-radius: 999px;
   padding: 5px 14px;
   margin-bottom: 14px;
@@ -444,7 +441,7 @@ a.lp-cta-rect { border-radius: 6px !important; }
 .hiw-sub {
   max-width: 74ch;
   margin: 0 auto 10px;
-  color: rgba(255, 255, 255, 0.95);
+  color: #33302c;
   font-size: 16px;
   line-height: 1.55;
 }
@@ -453,7 +450,7 @@ a.lp-cta-rect { border-radius: 6px !important; }
   max-width: 78ch;
   margin: 0 auto 22px;
   font-size: 14.5px;
-  color: rgba(255, 255, 255, 0.88);
+  color: #524d46;
 }
 
 .hiw-cta-center {
@@ -468,20 +465,20 @@ a.lp-cta-rect { border-radius: 6px !important; }
   justify-content: center;
   padding: 13px 30px;
   border-radius: 8px;
-  background: linear-gradient(135deg, #c2410c 0%, #ea580c 100%);
-  border: 1.5px solid rgba(255, 255, 255, 0.85);
+  background: linear-gradient(135deg, #f97316 0%, #ea580c 100%);
+  border: none;
   color: #ffffff;
   font-size: 16px;
   font-weight: 700;
   text-decoration: none;
-  box-shadow: 0 12px 26px -8px rgba(124, 45, 18, 0.5);
+  box-shadow: 0 10px 24px -8px rgba(234, 88, 12, 0.55);
   transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
 }
 
 .hiw-crm-btn:hover {
   transform: translateY(-1px);
-  filter: brightness(1.06);
-  box-shadow: 0 16px 32px -8px rgba(124, 45, 18, 0.62);
+  filter: brightness(1.04);
+  box-shadow: 0 14px 28px -8px rgba(234, 88, 12, 0.65);
   color: #ffffff;
 }
 
@@ -501,9 +498,9 @@ a.lp-cta-rect { border-radius: 6px !important; }
   gap: 10px;
   padding: 15px;
   border-radius: 14px;
-  background: rgba(255, 255, 255, 0.14);
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  backdrop-filter: blur(8px);
+  background: #ffffff;
+  border: 1px solid var(--border, #e3dfd7);
+  box-shadow: 0 6px 18px -10px rgba(31, 27, 22, 0.1);
 }
 
 .hiw-step-num {
@@ -512,9 +509,9 @@ a.lp-cta-rect { border-radius: 6px !important; }
   width: 28px;
   height: 28px;
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.22);
-  border: 1px solid rgba(255, 255, 255, 0.4);
-  color: #ffffff;
+  background: var(--accent-soft, #ffe8d6);
+  border: 1px solid var(--accent-border, #f6c9a0);
+  color: var(--accent-strong, #c2410c);
   font-size: 13px;
   font-weight: 800;
 }
@@ -523,14 +520,14 @@ a.lp-cta-rect { border-radius: 6px !important; }
   margin: 0 0 4px;
   font-size: 15px;
   font-weight: 700;
-  color: #ffffff;
+  color: #111111;
 }
 
 .hiw-step-text {
   margin: 0;
   font-size: 13px;
   line-height: 1.48;
-  color: rgba(255, 255, 255, 0.9);
+  color: #33302c;
 }
 
 @media (max-width: 1000px) {
