@@ -572,11 +572,11 @@ a.lp-cta-rect { border-radius: 6px !important; }
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding: 28px 26px;
-  border-radius: 18px;
-  background: #ffffff;
-  border: 1.5px solid var(--accent-border, #f6c9a0);
-  box-shadow: 0 12px 30px -12px rgba(249, 115, 22, 0.16);
+  padding: 8px 4px;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
 }
 
 .hiw-step-art {
