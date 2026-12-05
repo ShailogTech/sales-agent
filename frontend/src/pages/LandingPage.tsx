@@ -25,7 +25,7 @@ export function LandingPage({ onEnterDashboard }: { onEnterDashboard?: () => voi
         <Lightfall
           lightMode
           colors={['#f97316', '#fb923c', '#ea580c']}
-          backgroundColor="#fff7ed"
+          backgroundColor="#ffffff"
           backgroundGlow={0}
           speed={0.3}
           streakCount={4}

@@ -3980,16 +3980,7 @@ body:has(.save-bar) .tutor-card {
   --shadow-lg: 0 8px 16px -8px rgba(24, 21, 18, 0.16), 0 24px 48px -12px rgba(24, 21, 18, 0.22);
 
   min-height: 100vh;
-  /* orange wash falling from above — soft peach at the very top,
-     melted into pure white before the hero media zone so the video blends clean */
-  background:
-    radial-gradient(120% 34% at 50% -12%,
-      #ffd9b8 0%,
-      #ffe7d3 38%,
-      #fff6ee 68%,
-      #ffffff 100%)
-    no-repeat,
-    #ffffff;
+  background: #ffffff;
   color: var(--text);
   /* Arial Rounded MT Bold — rounded, bold, approachable (Baloo 2 is the
      web fallback for machines without the Arial Rounded family) */

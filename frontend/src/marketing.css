@@ -372,7 +372,7 @@ a.lp-cta-rect { border-radius: 6px !important; }
 }
 
 .lp-zoho-band {
-  background: linear-gradient(180deg, rgba(255, 247, 237, 0.7) 0%, rgba(255, 255, 255, 0.9) 100%);
+  background: #ffffff;
   border-top: 1px solid var(--border-soft, #edeae3);
   border-bottom: 1px solid var(--border-soft, #edeae3);
 }
