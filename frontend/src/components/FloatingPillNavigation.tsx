@@ -1,10 +1,17 @@
 import { motion } from 'motion/react';
 import { startTransition, useEffect, useRef, useState } from 'react';
 
+export interface FloatingPillDropdownItem {
+  label: string;
+  href: string;
+  description?: string;
+}
+
 export interface FloatingPillNavItem {
   label: string;
   href: string;
   target?: '_self' | '_blank';
+  dropdown?: FloatingPillDropdownItem[];
 }
 
 interface FloatingPillNavigationProps {
@@ -37,6 +44,7 @@ export function FloatingPillNavigation({
   className = '',
 }: FloatingPillNavigationProps) {
   const [internalActiveLink, setInternalActiveLink] = useState(activeLink);
+  const [openDropdown, setOpenDropdown] = useState<string | null>(null);
   const navRef = useRef<HTMLElement>(null);
   const linkRef = useRef<HTMLAnchorElement>(null);
   const [navBorderRadius, setNavBorderRadius] = useState(50);
@@ -66,6 +74,22 @@ export function FloatingPillNavigation({
     return () => resizeObserver.disconnect();
   }, [linkPadding, items]);
 
+  useEffect(() => {
+    if (!openDropdown) return undefined;
+    const onDocPointer = (e: MouseEvent) => {
+      if (navRef.current && !navRef.current.contains(e.target as Node)) setOpenDropdown(null);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenDropdown(null);
+    };
+    document.addEventListener('mousedown', onDocPointer);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDocPointer);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [openDropdown]);
+
   return (
     <nav
       ref={navRef}
@@ -86,55 +110,116 @@ export function FloatingPillNavigation({
     >
       {items.map((item, index) => {
         const isActive = item.label === internalActiveLink;
+        const hasDropdown = !!(item.dropdown && item.dropdown.length > 0);
+        const isOpen = openDropdown === item.label;
         return (
-          <a
+          <div
             key={item.label}
-            ref={index === 0 ? linkRef : null}
-            href={item.href}
-            target={item.target}
-            rel={item.target === '_blank' ? 'noreferrer' : undefined}
-            onClick={() => {
-              startTransition(() => {
-                setInternalActiveLink(item.label);
-              });
-            }}
-            style={{
-              position: 'relative',
-              padding: linkPadding,
-              textDecoration: 'none',
-              color: isActive ? activeTextColor : textColor,
-              cursor: 'pointer',
-              zIndex: 1,
-              transition: 'color 0.3s ease',
-              userSelect: 'none',
-              WebkitUserSelect: 'none',
-              fontSize: '14.5px',
-              fontWeight: 500,
-              letterSpacing: '-0.01em',
-              lineHeight: '20px',
-              whiteSpace: 'nowrap',
-            }}
+            className="lp-nav-item-wrap"
+            onMouseEnter={() => hasDropdown && setOpenDropdown(item.label)}
+            onMouseLeave={() => hasDropdown && setOpenDropdown((cur) => (cur === item.label ? null : cur))}
           >
-            {isActive && (
-              <motion.div
-                layoutId="floatingPillActiveBg"
-                style={{
-                  position: 'absolute',
-                  inset: 0,
-                  backgroundColor: activeBackgroundColor,
-                  borderRadius: linkBorderRadius,
-                  zIndex: -1,
-                }}
-                transition={{
-                  type: 'spring',
-                  stiffness: 800,
-                  damping: 60,
-                  mass: 1,
-                }}
-              />
+            <a
+              ref={index === 0 ? linkRef : null}
+              href={item.href}
+              target={item.target}
+              rel={item.target === '_blank' ? 'noreferrer' : undefined}
+              aria-expanded={hasDropdown ? isOpen : undefined}
+              aria-haspopup={hasDropdown ? 'menu' : undefined}
+              onClick={(e) => {
+                if (hasDropdown) {
+                  if (!isOpen) {
+                    e.preventDefault();
+                    setOpenDropdown(item.label);
+                  } else {
+                    setOpenDropdown(null);
+                  }
+                } else {
+                  setOpenDropdown(null);
+                }
+                startTransition(() => {
+                  setInternalActiveLink(item.label);
+                });
+              }}
+              style={{
+                position: 'relative',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
+                padding: linkPadding,
+                textDecoration: 'none',
+                color: isActive ? activeTextColor : textColor,
+                cursor: 'pointer',
+                zIndex: 1,
+                transition: 'color 0.3s ease',
+                userSelect: 'none',
+                WebkitUserSelect: 'none',
+                fontSize: '14.5px',
+                fontWeight: 500,
+                letterSpacing: '-0.01em',
+                lineHeight: '20px',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {isActive && (
+                <motion.div
+                  layoutId="floatingPillActiveBg"
+                  style={{
+                    position: 'absolute',
+                    inset: 0,
+                    backgroundColor: activeBackgroundColor,
+                    borderRadius: linkBorderRadius,
+                    zIndex: -1,
+                  }}
+                  transition={{
+                    type: 'spring',
+                    stiffness: 800,
+                    damping: 60,
+                    mass: 1,
+                  }}
+                />
+              )}
+              <span>{item.label}</span>
+              {hasDropdown && (
+                <svg
+                  width="12"
+                  height="12"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                  style={{
+                    transform: isOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+                    transition: 'transform 0.18s ease',
+                  }}
+                >
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
+              )}
+            </a>
+            {hasDropdown && isOpen && (
+              <div className="lp-nav-dropdown" role="menu" aria-label={`${item.label} submenu`}>
+                {item.dropdown!.map((sub) => (
+                  <a
+                    key={sub.label}
+                    href={sub.href}
+                    role="menuitem"
+                    className="lp-nav-dropdown-item"
+                    onClick={() => {
+                      setOpenDropdown(null);
+                      startTransition(() => setInternalActiveLink(item.label));
+                    }}
+                  >
+                    <strong>{sub.label}</strong>
+                    {sub.description && <small>{sub.description}</small>}
+                  </a>
+                ))}
+              </div>
             )}
-            {item.label}
-          </a>
+          </div>
         );
       })}
     </nav>

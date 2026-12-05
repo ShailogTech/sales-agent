@@ -5,19 +5,68 @@ import { COMPANY, ROUTES } from './site';
 import '../marketing.css';
 
 const NAV_ITEMS: FloatingPillNavItem[] = [
-  { label: 'Home', href: '/' },
+  {
+    label: 'AI',
+    href: '/#ai-agents',
+    dropdown: [
+      {
+        label: 'Agents',
+        href: '/#ai-agents',
+        description: 'Autonomous Search, Profile, Copywrite & Responder agents',
+      },
+    ],
+  },
+  {
+    label: 'Features',
+    href: '/#features',
+    dropdown: [
+      {
+        label: 'Lead automation',
+        href: '/#lead-automation',
+        description: 'Discover, audit & qualify buyers automatically',
+      },
+      {
+        label: 'Sales automation',
+        href: '/#sales-automation',
+        description: 'Personalized outreach, follow-ups & inbox warmup',
+      },
+      {
+        label: 'Process automation',
+        href: '/#process-automation',
+        description: 'Approval queues, CRM pipeline & daily digests',
+      },
+    ],
+  },
   { label: 'How it works', href: '/how-it-works' },
   { label: 'Pricing', href: '/pricing' },
+  {
+    label: 'Customers',
+    href: '/#customers',
+    dropdown: [
+      {
+        label: 'Use cases',
+        href: '/#use-cases',
+        description: 'Agencies, SaaS teams & B2B service businesses',
+      },
+      {
+        label: 'Testimonials',
+        href: '/#testimonials',
+        description: 'How teams book more meetings with WarmPulse',
+      },
+    ],
+  },
   { label: 'Contact', href: '/#contact' },
 ];
 
 function resolveActiveNavLabel(): string {
-  if (typeof window === 'undefined') return 'Home';
+  if (typeof window === 'undefined') return 'AI';
   const { pathname, hash } = window.location;
   if (pathname === '/' && hash === '#contact') return 'Contact';
+  if (pathname === '/' && (hash === '#customers' || hash === '#use-cases' || hash === '#testimonials')) return 'Customers';
+  if (pathname === '/' && (hash === '#features' || hash === '#lead-automation' || hash === '#sales-automation' || hash === '#process-automation')) return 'Features';
   if (pathname.startsWith('/how-it-works')) return 'How it works';
   if (pathname.startsWith('/pricing')) return 'Pricing';
-  return 'Home';
+  return 'AI';
 }
 
 /** Prerendered /compare/* pages — surfaced as footer-adjacent links for SEO. */
@@ -137,9 +186,14 @@ export function MarketingLayout({
         </div>
         {menuOpen && (
           <nav id="lp-mobile-links" className="lp-mobile-links" aria-label="Mobile">
-            <a href="/" onClick={() => setMenuOpen(false)}>Home</a>
+            <a href="/#ai-agents" onClick={() => setMenuOpen(false)}>AI · Agents</a>
+            <a href="/#lead-automation" onClick={() => setMenuOpen(false)}>Features · Lead automation</a>
+            <a href="/#sales-automation" onClick={() => setMenuOpen(false)}>Features · Sales automation</a>
+            <a href="/#process-automation" onClick={() => setMenuOpen(false)}>Features · Process automation</a>
             <a href="/how-it-works" onClick={() => setMenuOpen(false)}>How it works</a>
             <a href="/pricing" onClick={() => setMenuOpen(false)}>Pricing</a>
+            <a href="/#use-cases" onClick={() => setMenuOpen(false)}>Customers · Use cases</a>
+            <a href="/#testimonials" onClick={() => setMenuOpen(false)}>Customers · Testimonials</a>
             <a href="/#contact" onClick={() => setMenuOpen(false)}>Contact</a>
           </nav>
         )}

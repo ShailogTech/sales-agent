@@ -102,8 +102,122 @@ export function LandingPage({ onEnterDashboard }: { onEnterDashboard?: () => voi
       {/* ---------- HOW IT WORKS (scroll-triggered carousel) ---------- */}
       <HowItWorks />
 
+      {/* ---------- AI AGENTS (Zoho CRM-style autonomous suite) ---------- */}
+      <section id="ai-agents" className="lp-section mk-section lp-zoho-band">
+        <div className="lp-section-head">
+          <span className="mk-sample-tag">AI Agents</span>
+          <h2>Autonomous AI agents built into your sales CRM</h2>
+          <p className="lp-section-sub">
+            Like Zoho CRM’s Zia — but purpose-built to find buyers, audit their websites, write outreach, and handle replies.
+          </p>
+        </div>
+        <div className="mk-grid-4">
+          <article className="mk-card mk-card-accent">
+            <span className="mk-check">1</span>
+            <h3>Search Agent</h3>
+            <p>Discovers real operating businesses matched to what you sell across target cities and countries.</p>
+          </article>
+          <article className="mk-card">
+            <span className="mk-check">2</span>
+            <h3>Profile Agent</h3>
+            <p>Audits every prospect’s website, spots missing gaps, and filters out peer competitors automatically.</p>
+          </article>
+          <article className="mk-card">
+            <span className="mk-check">3</span>
+            <h3>Copywrite Agent</h3>
+            <p>Drafts personalized cold emails citing each buyer’s exact website gaps — queued for your approval.</p>
+          </article>
+          <article className="mk-card">
+            <span className="mk-check">4</span>
+            <h3>Responder Agent</h3>
+            <p>Classifies incoming replies, drafts follow-ups, and flags hot leads ready for a call.</p>
+          </article>
+        </div>
+      </section>
+
+      {/* ---------- FEATURES (Lead · Sales · Process Automation) ---------- */}
+      <section id="features" className="lp-section mk-section">
+        <div className="lp-section-head">
+          <span className="mk-sample-tag">Features</span>
+          <h2>Complete CRM &amp; outbound automation</h2>
+          <p className="lp-section-sub">
+            Everything you need to capture, warm, and convert B2B leads from one clean workspace.
+          </p>
+        </div>
+        <div className="mk-grid-3">
+          <article id="lead-automation" className="mk-card">
+            <span className="mk-sample-tag">Lead automation</span>
+            <h3>Targeted buyer discovery</h3>
+            <ul className="mk-list">
+              <li>Product-aware ICP matching from what you sell</li>
+              <li>Automated website audit &amp; contact enrichment</li>
+              <li>Duplicate &amp; competitor filtering built in</li>
+            </ul>
+          </article>
+          <article id="sales-automation" className="mk-card mk-card-accent">
+            <span className="mk-sample-tag">Sales automation</span>
+            <h3>Inbox warmup &amp; sequences</h3>
+            <ul className="mk-list">
+              <li>Automated peer-inbox warmup &amp; spam rescue</li>
+              <li>Multi-step cold outreach &amp; smart follow-ups</li>
+              <li>Unified webmail &amp; reply classification</li>
+            </ul>
+          </article>
+          <article id="process-automation" className="mk-card">
+            <span className="mk-sample-tag">Process automation</span>
+            <h3>Workflows &amp; approvals</h3>
+            <ul className="mk-list">
+              <li>Human-in-the-loop To Do &amp; WhatsApp approvals</li>
+              <li>Scheduled autopilot runs &amp; daily digests</li>
+              <li>CRM pipeline stages from Lead to Won</li>
+            </ul>
+          </article>
+        </div>
+      </section>
+
       <SampleAudit />
       <SafetyPromises />
+
+      {/* ---------- CUSTOMERS (Use Cases & Testimonials) ---------- */}
+      <section id="customers" className="lp-section mk-section lp-zoho-band">
+        <div id="use-cases" className="lp-section-head">
+          <span className="mk-sample-tag">Customers · Use cases</span>
+          <h2>Built for modern revenue teams</h2>
+          <p className="lp-section-sub">
+            How agencies, B2B SaaS teams, and regional businesses run outbound on WarmPulse.
+          </p>
+        </div>
+        <div className="mk-grid-3">
+          <article className="mk-card">
+            <h3>Agencies &amp; Studios</h3>
+            <p>Find local businesses with outdated websites or weak SEO and pitch concrete improvements at scale.</p>
+          </article>
+          <article className="mk-card">
+            <h3>B2B SaaS &amp; Services</h3>
+            <p>Turn your product description into daily buyer searches, audited leads, and high-deliverability campaigns.</p>
+          </article>
+          <article className="mk-card">
+            <h3>Sales &amp; Growth Ops</h3>
+            <p>Keep every sender domain healthy with automated warmup while managing replies in one CRM.</p>
+          </article>
+        </div>
+
+        <div id="testimonials" className="mk-grid-2 mk-gap-top">
+          <figure className="mk-card mk-quote">
+            <blockquote>
+              “WarmPulse replaced three separate tools for us — inbox warmup, lead research, and cold email drafting now run from one clean CRM.”
+            </blockquote>
+            <figcaption>— Growth Lead, B2B SaaS Agency</figcaption>
+          </figure>
+          <figure className="mk-card mk-quote">
+            <blockquote>
+              “Having every draft cite a real gap on the prospect’s website doubled our reply rate while keeping our domain reputation at 99%.”
+            </blockquote>
+            <figcaption>— Founder, Digital Marketing Studio</figcaption>
+          </figure>
+        </div>
+      </section>
+
       <Proof />
       <BuiltBy />
 
