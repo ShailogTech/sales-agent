@@ -36,11 +36,11 @@ export function FloatingPillNavigation({
   activeLink = 'AI',
   backgroundColor = 'transparent',
   textColor = '#111111',
-  activeBackgroundColor = '#fff7ed',
-  activeTextColor = '#c2410c',
-  padding = 4,
-  gap = 6,
-  linkPadding = '8px 14px',
+  activeBackgroundColor = 'transparent',
+  activeTextColor = '#ea580c',
+  padding = 0,
+  gap = 8,
+  linkPadding = '8px 12px',
   className = '',
 }: FloatingPillNavigationProps) {
   const [internalActiveLink, setInternalActiveLink] = useState(activeLink);
@@ -99,7 +99,7 @@ export function FloatingPillNavigation({
         display: 'inline-flex',
         alignItems: 'center',
         backgroundColor,
-        borderRadius: navBorderRadius,
+        borderRadius: 0,
         padding,
         gap,
         position: 'relative',
@@ -167,10 +167,13 @@ export function FloatingPillNavigation({
                   layoutId="floatingPillActiveBg"
                   style={{
                     position: 'absolute',
-                    inset: 0,
-                    backgroundColor: activeBackgroundColor,
-                    borderRadius: linkBorderRadius,
-                    zIndex: -1,
+                    left: 12,
+                    right: 12,
+                    bottom: 2,
+                    height: 2,
+                    backgroundColor: activeTextColor,
+                    borderRadius: 0,
+                    zIndex: 1,
                   }}
                   transition={{
                     type: 'spring',
