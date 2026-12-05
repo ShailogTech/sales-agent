@@ -378,16 +378,27 @@ a.lp-cta-rect { border-radius: 6px !important; }
 }
 
 /* dedicated How It Works desktop landing hero (white background + orange accents) */
-.hiw-hero {
+.hiw-page-bg {
   position: relative;
   overflow: hidden;
+  background: #ffffff;
+}
+
+.hiw-page-bg > section {
+  position: relative;
+  z-index: 1;
+}
+
+.hiw-hero {
+  position: relative;
+  overflow: visible;
   max-width: none !important;
   width: 100%;
   min-height: calc(100vh - 76px);
   display: flex;
   align-items: center;
   padding: 32px 24px 36px;
-  background: #ffffff;
+  background: transparent;
   color: #111111;
 }
 
@@ -417,6 +428,14 @@ a.lp-cta-rect { border-radius: 6px !important; }
 .hiw-clipart-blc { bottom: 14px; left: 22%; width: 92px; height: 92px; }
 .hiw-clipart-brc { bottom: 14px; right: 22%; width: 92px; height: 92px; }
 .hiw-clipart-bm { bottom: 8px; left: 46%; width: 84px; height: 84px; opacity: 0.75; }
+.hiw-clipart-p1 { top: 31%; left: 2%; width: 112px; height: 112px; }
+.hiw-clipart-p2 { top: 34%; right: 2%; width: 112px; height: 112px; }
+.hiw-clipart-p3 { top: 48%; left: 3%; width: 108px; height: 108px; }
+.hiw-clipart-p4 { top: 52%; right: 3%; width: 108px; height: 108px; }
+.hiw-clipart-p5 { top: 66%; left: 2.5%; width: 112px; height: 112px; }
+.hiw-clipart-p6 { top: 70%; right: 2.5%; width: 112px; height: 112px; }
+.hiw-clipart-p7 { bottom: 48px; left: 3%; width: 112px; height: 112px; }
+.hiw-clipart-p8 { bottom: 48px; right: 3%; width: 112px; height: 112px; }
 
 .hiw-hero-inner {
   position: relative;

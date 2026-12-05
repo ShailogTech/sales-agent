@@ -51,7 +51,60 @@ export function HowItWorksPage() {
   useDocumentMeta('/how-it-works');
   return (
     <MarketingLayout>
-      <section className="lp-section mk-section mk-page-head hiw-hero">
+      <div className="hiw-page-bg">
+        {/* Transparent dark-orange outline clip arts covering the entire page (above, below & around) */}
+        <div className="hiw-clipart hiw-clipart-p1" aria-hidden="true">
+          <svg viewBox="0 0 140 140" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="70" cy="70" r="44" />
+            <path d="M70 38v32l22 14" />
+          </svg>
+        </div>
+        <div className="hiw-clipart hiw-clipart-p2" aria-hidden="true">
+          <svg viewBox="0 0 140 140" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M24 96V44a12 12 0 0 1 12-12h68a12 12 0 0 1 12 12v52a12 12 0 0 1-12 12H36a12 12 0 0 1-12-12z" />
+            <path d="M44 62h52M44 80h34" />
+          </svg>
+        </div>
+        <div className="hiw-clipart hiw-clipart-p3" aria-hidden="true">
+          <svg viewBox="0 0 140 140" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M30 104 62 72l18 18 32-44" />
+            <path d="M92 46h20v20" />
+          </svg>
+        </div>
+        <div className="hiw-clipart hiw-clipart-p4" aria-hidden="true">
+          <svg viewBox="0 0 140 140" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <rect x="24" y="34" width="92" height="72" rx="12" />
+            <path d="m26 42 44 32 44-32" />
+          </svg>
+        </div>
+        <div className="hiw-clipart hiw-clipart-p5" aria-hidden="true">
+          <svg viewBox="0 0 140 140" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M70 22 108 38v28c0 25-16 42-38 52-22-10-38-27-38-52V38l38-16z" />
+            <path d="m53 70 12 12 22-22" />
+          </svg>
+        </div>
+        <div className="hiw-clipart hiw-clipart-p6" aria-hidden="true">
+          <svg viewBox="0 0 140 140" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="52" cy="52" r="16" />
+            <path d="M24 102c0-15 12-26 28-26s28 11 28 26" />
+            <circle cx="96" cy="58" r="12" />
+            <path d="M84 102c0-11 9-20 20-20s20 9 20 20" />
+          </svg>
+        </div>
+        <div className="hiw-clipart hiw-clipart-p7" aria-hidden="true">
+          <svg viewBox="0 0 140 140" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="70" cy="70" r="42" />
+            <circle cx="70" cy="70" r="22" />
+            <path d="M70 18v12M70 110v12M18 70h12M110 70h12" />
+          </svg>
+        </div>
+        <div className="hiw-clipart hiw-clipart-p8" aria-hidden="true">
+          <svg viewBox="0 0 140 140" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M24 30h92l-34 44v34l-24 10V74L24 30z" />
+          </svg>
+        </div>
+
+        <section className="lp-section mk-section mk-page-head hiw-hero">
         {/* Transparent white-outline clip art illustrations */}
         <div className="hiw-clipart hiw-clipart-tl" aria-hidden="true">
           <svg viewBox="0 0 140 140" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
@@ -192,6 +245,7 @@ export function HowItWorksPage() {
       <SampleAudit />
       <SafetyPromises />
       <DemoBooking />
+      </div>
     </MarketingLayout>
   );
 }
