@@ -4598,16 +4598,16 @@ body:has(.save-bar) .tutor-card {
 }
 
 .lp-demo-wrap {
-  max-width: 520px;
+  max-width: 540px;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
   gap: 12px;
-  background: #ffffff;
-  border: 1.5px solid var(--accent-border);
-  border-radius: 20px;
-  padding: 34px 38px 28px;
-  box-shadow: 0 16px 40px rgba(249, 115, 22, 0.1);
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  padding: 8px 0;
+  box-shadow: none;
 }
 
 /* ---- live agent console (dark warm panel for contrast) ---- */
