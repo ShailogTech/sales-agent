@@ -33,14 +33,14 @@ interface FloatingPillNavigationProps {
  */
 export function FloatingPillNavigation({
   items,
-  activeLink = 'Home',
-  backgroundColor = '#ECE8E1',
-  textColor = '#1C1917',
-  activeBackgroundColor = '#1D1D1F',
-  activeTextColor = '#FFFFFF',
-  padding = 5,
-  gap = 2,
-  linkPadding = '9px 18px',
+  activeLink = 'AI',
+  backgroundColor = 'transparent',
+  textColor = '#111111',
+  activeBackgroundColor = '#fff7ed',
+  activeTextColor = '#c2410c',
+  padding = 4,
+  gap = 6,
+  linkPadding = '8px 14px',
   className = '',
 }: FloatingPillNavigationProps) {
   const [internalActiveLink, setInternalActiveLink] = useState(activeLink);
@@ -154,10 +154,11 @@ export function FloatingPillNavigation({
                 transition: 'color 0.3s ease',
                 userSelect: 'none',
                 WebkitUserSelect: 'none',
-                fontSize: '14.5px',
+                fontFamily: "var(--font, 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif)",
+                fontSize: '15px',
                 fontWeight: 500,
-                letterSpacing: '-0.01em',
-                lineHeight: '20px',
+                letterSpacing: '-0.005em',
+                lineHeight: '22px',
                 whiteSpace: 'nowrap',
               }}
             >

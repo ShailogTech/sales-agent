@@ -160,6 +160,10 @@ export function MarketingLayout({
           <FloatingPillNavigation
             items={NAV_ITEMS}
             activeLink={activeNav}
+            backgroundColor="transparent"
+            textColor="#111111"
+            activeBackgroundColor="#fff7ed"
+            activeTextColor="#c2410c"
             className="lp-floating-pill-nav"
           />
           <div className="lp-nav-ctas">
