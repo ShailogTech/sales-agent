@@ -88,9 +88,37 @@ export function HowItWorksPage() {
             <path d="m64 20 4 8 8 4-8 4-4 8-4-8-8-4 8-4z" />
           </svg>
         </div>
+        <div className="hiw-clipart hiw-clipart-ml" aria-hidden="true">
+          <svg viewBox="0 0 140 140" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="70" cy="70" r="46" />
+            <circle cx="70" cy="70" r="28" />
+            <circle cx="70" cy="70" r="10" />
+            <path d="M70 16v14M70 110v14M16 70h14M110 70h14" />
+          </svg>
+        </div>
+        <div className="hiw-clipart hiw-clipart-mr" aria-hidden="true">
+          <svg viewBox="0 0 140 140" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <rect x="20" y="26" width="38" height="28" rx="6" />
+            <rect x="82" y="26" width="38" height="28" rx="6" />
+            <rect x="51" y="86" width="38" height="28" rx="6" />
+            <path d="M58 40h24M39 54v16h62V54M70 70v16" />
+          </svg>
+        </div>
+        <div className="hiw-clipart hiw-clipart-tc" aria-hidden="true">
+          <svg viewBox="0 0 140 140" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M70 20 110 36v30c0 26-17 44-40 54-23-10-40-28-40-54V36l40-16z" />
+            <path d="m52 70 12 12 24-24" />
+          </svg>
+        </div>
+        <div className="hiw-clipart hiw-clipart-bc" aria-hidden="true">
+          <svg viewBox="0 0 140 140" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <rect x="24" y="32" width="92" height="82" rx="12" />
+            <path d="M24 56h92M48 20v22M92 20v22" />
+            <path d="m52 82 12 12 24-24" />
+          </svg>
+        </div>
 
         <div className="hiw-hero-inner">
-          <span className="hiw-badge">How WarmPulse works</span>
           <h1>
             Meet Your AI Agent.
             <br />
