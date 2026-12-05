@@ -117,12 +117,35 @@ export function HowItWorksPage() {
             <path d="m52 82 12 12 24-24" />
           </svg>
         </div>
+        <div className="hiw-clipart hiw-clipart-blc" aria-hidden="true">
+          <svg viewBox="0 0 140 140" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M24 30h92l-34 44v34l-24 10V74L24 30z" />
+          </svg>
+        </div>
+        <div className="hiw-clipart hiw-clipart-brc" aria-hidden="true">
+          <svg viewBox="0 0 140 140" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M26 42a16 16 0 0 1 16-16h56a16 16 0 0 1 16 16v40a16 16 0 0 1-16 16H58l-22 18V98h6a16 16 0 0 1-16-16V42z" />
+            <path d="M48 56h44M48 72h28" />
+          </svg>
+        </div>
+        <div className="hiw-clipart hiw-clipart-tm" aria-hidden="true">
+          <svg viewBox="0 0 140 140" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M70 22v16M70 102v16M22 70h16M102 70h16M36 36l11 11M93 93l11 11M104 36 93 47M47 93 36 104" />
+            <circle cx="70" cy="70" r="22" />
+          </svg>
+        </div>
+        <div className="hiw-clipart hiw-clipart-bm" aria-hidden="true">
+          <svg viewBox="0 0 140 140" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <rect x="26" y="28" width="88" height="84" rx="12" />
+            <path d="M46 54h48M46 72h48M46 90h30" />
+          </svg>
+        </div>
 
         <div className="hiw-hero-inner">
           <h1>
-            Meet Your AI Agent.
+            Meet Your <span className="lp-accent">AI Agent.</span>
             <br />
-            Let Automation Drive Your Growth
+            Let <span className="lp-accent">Automation</span> Drive Your Growth
           </h1>
           <p className="hiw-sub">
             Automate repetitive CRM tasks, streamline follow-ups, organize customer interactions, and keep your sales workflow moving with an intelligent AI assistant.
