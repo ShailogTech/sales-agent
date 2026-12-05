@@ -4135,9 +4135,9 @@ body:has(.save-bar) .tutor-card {
   padding: 8px 32px 16px;
   min-height: calc(100vh - 76px); /* navbar + hero = fits one desktop viewport */
   display: grid;
-  grid-template-columns: 0.92fr 1.18fr;
+  grid-template-columns: 0.96fr 1.16fr;
   align-items: center;
-  gap: 28px;
+  gap: 18px;
   /* no own background — lets the sunrise shade from .lp show through */
 }
 /* hero content paints above the aurora backdrop */
@@ -4147,7 +4147,7 @@ body:has(.save-bar) .tutor-card {
   z-index: 1;
 }
 .lp-hero-copy {
-  padding-left: 44px;
+  padding-left: 72px;
 }
 
 /* ---------- ReactBits "Aurora" — CSS port (no canvas) -----------------------
@@ -4254,9 +4254,9 @@ body:has(.save-bar) .tutor-card {
   color: var(--text);
 }
 .lp-hero-line {
-  font-size: clamp(38px, 4.6vw, 62px) !important;
+  font-size: clamp(34px, 3.8vw, 50px) !important;
   line-height: 1.14 !important;
-  margin: 0 0 30px !important;
+  margin: 0 0 22px !important;
 }
 .lp-accent { color: var(--accent); }
 .lp-hero-tagline {
