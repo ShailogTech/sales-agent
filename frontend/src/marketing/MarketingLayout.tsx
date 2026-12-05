@@ -1,23 +1,48 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { FloatingPillNavigation, type FloatingPillNavItem } from '../components/FloatingPillNavigation';
-import { SpecularButton } from '../components/SpecularButton';
+import { useGsapScrollReveal } from '../lib/useGsapScrollReveal';
 import { COMPANY, ROUTES } from './site';
 import '../marketing.css';
 
 const NAV_ITEMS: FloatingPillNavItem[] = [
-  { label: 'Home', href: '/' },
+  {
+    label: 'AI',
+    href: '/#ai-agents',
+    dropdown: [
+      { label: 'Agents', href: '/#ai-agents' },
+    ],
+  },
+  {
+    label: 'Features',
+    href: '/#features',
+    dropdown: [
+      { label: 'Lead automation', href: '/#lead-automation' },
+      { label: 'Sales automation', href: '/#sales-automation' },
+      { label: 'Process automation', href: '/#process-automation' },
+    ],
+  },
   { label: 'How it works', href: '/how-it-works' },
   { label: 'Pricing', href: '/pricing' },
+  {
+    label: 'Customers',
+    href: '/#customers',
+    dropdown: [
+      { label: 'Use cases', href: '/#use-cases' },
+      { label: 'Testimonials', href: '/#testimonials' },
+    ],
+  },
   { label: 'Contact', href: '/#contact' },
 ];
 
 function resolveActiveNavLabel(): string {
-  if (typeof window === 'undefined') return 'Home';
+  if (typeof window === 'undefined') return 'AI';
   const { pathname, hash } = window.location;
   if (pathname === '/' && hash === '#contact') return 'Contact';
+  if (pathname === '/' && (hash === '#customers' || hash === '#use-cases' || hash === '#testimonials')) return 'Customers';
+  if (pathname === '/' && (hash === '#features' || hash === '#lead-automation' || hash === '#sales-automation' || hash === '#process-automation')) return 'Features';
   if (pathname.startsWith('/how-it-works')) return 'How it works';
   if (pathname.startsWith('/pricing')) return 'Pricing';
-  return 'Home';
+  return 'AI';
 }
 
 /** Prerendered /compare/* pages — surfaced as footer-adjacent links for SEO. */
@@ -48,6 +73,9 @@ export function MarketingLayout({
   const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [activeNav, setActiveNav] = useState<string>(resolveActiveNavLabel);
+  const mainRef = useRef<HTMLElement>(null);
+
+  useGsapScrollReveal(mainRef);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8);
@@ -83,24 +111,6 @@ export function MarketingLayout({
     </a>
   );
 
-  const startNow = (
-    <SpecularButton
-      href="/?signup=1"
-      size="sm"
-      radius={999}
-      tint="#181512"
-      tintOpacity={0.82}
-      blur={14}
-      textColor="#fff7ed"
-      lineColor="#fb923c"
-      baseColor="#7c2d12"
-      idleIntensity={0.45}
-      style={{ padding: '12px 22px', fontSize: 15 }}
-    >
-      Get Started
-    </SpecularButton>
-  );
-
   return (
     <div className="lp">
       <header className={`lp-nav ${scrolled || menuOpen ? 'lp-nav-scrolled' : ''}`}>
@@ -111,10 +121,13 @@ export function MarketingLayout({
           <FloatingPillNavigation
             items={NAV_ITEMS}
             activeLink={activeNav}
+            backgroundColor="transparent"
+            textColor="#111111"
+            activeBackgroundColor="#fff7ed"
+            activeTextColor="#c2410c"
             className="lp-floating-pill-nav"
           />
           <div className="lp-nav-ctas">
-            {startNow}
             {signIn}
             {/* ≤760px the link row is hidden — this opens the mobile menu */}
             <button
@@ -137,15 +150,20 @@ export function MarketingLayout({
         </div>
         {menuOpen && (
           <nav id="lp-mobile-links" className="lp-mobile-links" aria-label="Mobile">
-            <a href="/" onClick={() => setMenuOpen(false)}>Home</a>
+            <a href="/#ai-agents" onClick={() => setMenuOpen(false)}>AI · Agents</a>
+            <a href="/#lead-automation" onClick={() => setMenuOpen(false)}>Features · Lead automation</a>
+            <a href="/#sales-automation" onClick={() => setMenuOpen(false)}>Features · Sales automation</a>
+            <a href="/#process-automation" onClick={() => setMenuOpen(false)}>Features · Process automation</a>
             <a href="/how-it-works" onClick={() => setMenuOpen(false)}>How it works</a>
             <a href="/pricing" onClick={() => setMenuOpen(false)}>Pricing</a>
+            <a href="/#use-cases" onClick={() => setMenuOpen(false)}>Customers · Use cases</a>
+            <a href="/#testimonials" onClick={() => setMenuOpen(false)}>Customers · Testimonials</a>
             <a href="/#contact" onClick={() => setMenuOpen(false)}>Contact</a>
           </nav>
         )}
       </header>
 
-      <main id="main">{children}</main>
+      <main id="main" ref={mainRef}>{children}</main>
 
       {/* Compare links sit ABOVE the footer element, not inside it: the e2e
           suite asserts footer.lp-footer stays slim (≤6 links), so this is a
@@ -164,22 +182,40 @@ export function MarketingLayout({
       <footer className="lp-footer">
         <div className="lp-footer-inner">
           <div className="lp-footer-brand">
-            <img src="/warmpulse-logo.svg" alt="WarmPulse logo" />
-            <strong>{COMPANY.product}</strong>
-            <p>{COMPANY.tagline}</p>
+            <div className="lp-footer-logo-wrap">
+              <img src="/warmpulse-logo.svg" alt="WarmPulse logo" />
+            </div>
+            <strong>{COMPANY.product} · by {COMPANY.name}</strong>
+            <p>Find the Lead. Know the Need. Win the Deal.</p>
+            <p className="lp-footer-summary">
+              Inbox warmup, AI lead discovery, website audits, and personalized cold email outreach — all in one CRM.
+            </p>
+          </div>
+
+          <div className="lp-footer-col">
+            <strong className="lp-footer-heading">Platform</strong>
+            <ul className="lp-footer-details">
+              <li>AI Agents · Search, Profile, Copywrite &amp; Responder</li>
+              <li>Lead, Sales &amp; Process Automation</li>
+              <li>Inbox Warmup &amp; Daily 8 PM IST Reports</li>
+              <li><a href="/pricing">View Plans &amp; Pricing →</a></li>
+            </ul>
           </div>
 
           <div className="lp-footer-contact">
+            <strong className="lp-footer-heading">Contact &amp; Office</strong>
             <a href={`mailto:${COMPANY.email}`}>{COMPANY.email}</a>
             <a href={COMPANY.phoneHref}>{COMPANY.phone}</a>
             <a href={COMPANY.website} target="_blank" rel="noreferrer">
               shailog.com
             </a>
+            <span className="lp-footer-meta">{COMPANY.city}, {COMPANY.region}, India</span>
+            <span className="lp-footer-meta">Mon–Sat · 9:30 AM – 6:30 PM IST</span>
           </div>
         </div>
 
         <div className="lp-footer-bar">
-          <span>© {new Date().getFullYear()} {COMPANY.name}</span>
+          <span>© {new Date().getFullYear()} {COMPANY.name}. All rights reserved.</span>
           <nav className="lp-footer-legal" aria-label="Legal">
             <a href="/privacy">Privacy</a>
             <a href="/terms">Terms</a>

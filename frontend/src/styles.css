@@ -104,6 +104,10 @@
   box-sizing: border-box;
 }
 
+html {
+  scroll-behavior: smooth;
+}
+
 html,
 body {
   margin: 0;
@@ -3980,16 +3984,7 @@ body:has(.save-bar) .tutor-card {
   --shadow-lg: 0 8px 16px -8px rgba(24, 21, 18, 0.16), 0 24px 48px -12px rgba(24, 21, 18, 0.22);
 
   min-height: 100vh;
-  /* orange wash falling from above — soft peach at the very top,
-     melted into pure white before the hero media zone so the video blends clean */
-  background:
-    radial-gradient(120% 34% at 50% -12%,
-      #ffd9b8 0%,
-      #ffe7d3 38%,
-      #fff6ee 68%,
-      #ffffff 100%)
-    no-repeat,
-    #ffffff;
+  background: #ffffff;
   color: var(--text);
   /* Arial Rounded MT Bold — rounded, bold, approachable (Baloo 2 is the
      web fallback for machines without the Arial Rounded family) */
@@ -4130,14 +4125,14 @@ body:has(.save-bar) .tutor-card {
 .lp-hero {
   position: relative; /* anchors the aurora backdrop */
   overflow: hidden; /* drifting blobs clip at the hero — never a scrollbar */
-  max-width: 1180px;
+  max-width: 1280px;
   margin: 0 auto;
-  padding: 12px 24px 20px;
-  min-height: calc(100vh - 64px); /* navbar + hero = exactly one viewport */
+  padding: 8px 32px 16px;
+  min-height: calc(100vh - 76px); /* navbar + hero = fits one desktop viewport */
   display: grid;
-  grid-template-columns: 1fr 1.05fr;
+  grid-template-columns: 1fr 1.12fr;
   align-items: center;
-  gap: 44px;
+  gap: 8px;
   /* no own background — lets the sunrise shade from .lp show through */
 }
 /* hero content paints above the aurora backdrop */
@@ -4145,6 +4140,10 @@ body:has(.save-bar) .tutor-card {
 .lp-hero-media {
   position: relative;
   z-index: 1;
+}
+.lp-hero-copy {
+  padding-left: 100px;
+  padding-top: 28px;
 }
 
 /* ---------- ReactBits "Aurora" — CSS port (no canvas) -----------------------
@@ -4222,9 +4221,9 @@ body:has(.save-bar) .tutor-card {
   mix-blend-mode: multiply;
 }
 .lp-hero-video {
-  max-width: 100%;
-  max-height: calc(100vh - 150px); /* never pushes the hero past the fold */
-  width: auto;
+  width: 100%;
+  max-width: 740px;
+  max-height: calc(100vh - 88px); /* larger animation while fitting one desktop screen */
   /* the mp4 has a white studio background — multiply melts it into the
      sunrise gradient so no white box shows (content keeps its colors) */
   mix-blend-mode: multiply;
@@ -4251,9 +4250,9 @@ body:has(.save-bar) .tutor-card {
   color: var(--text);
 }
 .lp-hero-line {
-  font-size: clamp(38px, 4.6vw, 62px) !important;
+  font-size: clamp(38px, 4.2vw, 56px) !important;
   line-height: 1.14 !important;
-  margin: 0 0 30px !important;
+  margin: 0 0 22px !important;
 }
 .lp-accent { color: var(--accent); }
 .lp-hero-tagline {
@@ -4394,72 +4393,119 @@ body:has(.save-bar) .tutor-card {
   text-decoration: none;
 }
 .lp-footer {
-  margin-top: 16px;
-  background: linear-gradient(180deg, #ffffff 0%, #fff6ee 42%, #ffe7d3 100%);
-  color: var(--text);
-  border-top: 1px solid var(--accent-border);
+  margin-top: 24px;
+  background: linear-gradient(135deg, #f97316 0%, #ea580c 100%);
+  color: #ffffff;
+  border-top: 1px solid rgba(255, 255, 255, 0.25);
 }
 .lp-footer-inner {
   max-width: 1180px;
   margin: 0 auto;
-  padding: 48px 24px 32px;
+  padding: 52px 24px 36px;
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: 1.25fr 1fr auto;
   align-items: start;
-  gap: 32px;
+  gap: 40px;
 }
 .lp-footer-brand { display: grid; gap: 10px; justify-items: start; }
-.lp-footer-brand img { height: 34px; width: auto; }
+.lp-footer-logo-wrap {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: #ffffff;
+}
+.lp-footer-brand img { height: 30px; width: auto; display: block; }
 .lp-footer-brand strong {
   font-size: 18px;
   letter-spacing: -0.01em;
-  color: var(--text);
+  color: #ffffff;
 }
 .lp-footer-brand p {
   margin: 0;
-  color: var(--text-2);
+  color: rgba(255, 237, 213, 0.92);
   font-size: 14px;
   line-height: 1.6;
   max-width: 42ch;
 }
-.lp-footer-contact {
+.lp-footer-summary {
+  color: rgba(255, 237, 213, 0.8) !important;
+  font-size: 13.5px !important;
+}
+.lp-footer-col {
   display: grid;
   gap: 10px;
+  justify-items: start;
+  padding-top: 4px;
+}
+.lp-footer-heading {
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #fed7aa;
+  margin-bottom: 2px;
+}
+.lp-footer-details {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+  font-size: 14px;
+  color: rgba(255, 237, 213, 0.9);
+}
+.lp-footer-details a {
+  color: #ffffff;
+  font-weight: 700;
+  text-decoration: none;
+}
+.lp-footer-details a:hover {
+  color: #fed7aa;
+  text-decoration: underline;
+}
+.lp-footer-contact {
+  display: grid;
+  gap: 9px;
   justify-items: end;
   padding-top: 4px;
 }
 .lp-footer-contact a {
   font-size: 14px;
   font-weight: 600;
-  color: var(--text);
+  color: #ffffff;
   text-decoration: none;
   transition: color 0.15s ease, transform 0.15s ease;
 }
 .lp-footer-contact a:hover {
-  color: var(--accent-strong);
+  color: #fed7aa;
   transform: translateX(-2px);
+}
+.lp-footer-meta {
+  font-size: 13px;
+  color: rgba(255, 237, 213, 0.8);
 }
 .lp-footer-bar {
   max-width: 1180px;
   margin: 0 auto;
   padding: 18px 24px 28px;
-  border-top: 1px solid var(--accent-border);
+  border-top: 1px solid rgba(255, 255, 255, 0.2);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 14px;
   flex-wrap: wrap;
   font-size: 13px;
-  color: var(--text-3);
+  color: rgba(255, 237, 213, 0.85);
 }
 .lp-footer-legal { display: flex; gap: 20px; }
 .lp-footer-legal a {
-  color: var(--text-2);
+  color: #ffffff;
   text-decoration: none;
   font-weight: 600;
   transition: color 0.15s ease;
 }
-.lp-footer-legal a:hover { color: var(--accent-strong); }
+.lp-footer-legal a:hover { color: #fed7aa; }
 
 /* ==========================================================
    HOW IT WORKS — scroll-triggered horizontal card carousel
@@ -4552,16 +4598,16 @@ body:has(.save-bar) .tutor-card {
 }
 
 .lp-demo-wrap {
-  max-width: 520px;
+  max-width: 540px;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
   gap: 12px;
-  background: #ffffff;
-  border: 1.5px solid var(--accent-border);
-  border-radius: 20px;
-  padding: 34px 38px 28px;
-  box-shadow: 0 16px 40px rgba(249, 115, 22, 0.1);
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  padding: 8px 0;
+  box-shadow: none;
 }
 
 /* ---- live agent console (dark warm panel for contrast) ---- */
@@ -4897,6 +4943,10 @@ img, video, svg { max-width: 100%; }
     padding: 20px 18px 36px;
     gap: 26px;
     text-align: left;
+  }
+  .lp-hero-copy {
+    padding-left: 0;
+    padding-top: 0;
   }
   .lp-hero-copy h1.lp-hero-line,
   .lp-hero-line {
