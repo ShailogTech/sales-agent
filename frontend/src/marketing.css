@@ -382,9 +382,73 @@ a.lp-cta-rect { border-radius: 6px !important; }
 }
 
 .lp-zoho-band {
+  background: transparent;
+  border-top: none;
+  border-bottom: none;
+}
+
+/* Home page alternating White / Orange sections */
+.lp-home > section:nth-of-type(odd) {
   background: #ffffff;
-  border-top: 1px solid var(--border-soft, #edeae3);
-  border-bottom: 1px solid var(--border-soft, #edeae3);
+  color: #111111;
+}
+
+.lp-home > section:nth-of-type(even) {
+  max-width: none !important;
+  width: 100%;
+  background: linear-gradient(135deg, #f97316 0%, #ea580c 100%);
+  color: #ffffff;
+}
+
+.lp-home > section:nth-of-type(even) > * {
+  max-width: 1180px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.lp-home > section:nth-of-type(even) h2,
+.lp-home > section:nth-of-type(even) h3,
+.lp-home > section:nth-of-type(even) strong,
+.lp-home > section:nth-of-type(even) blockquote,
+.lp-home > section:nth-of-type(even) figcaption,
+.lp-home > section:nth-of-type(even) .lp-section-sub,
+.lp-home > section:nth-of-type(even) p,
+.lp-home > section:nth-of-type(even) li,
+.lp-home > section:nth-of-type(even) small,
+.lp-home > section:nth-of-type(even) .mk-muted,
+.lp-home > section:nth-of-type(even) .mk-fine {
+  color: #ffffff;
+}
+
+.lp-home > section:nth-of-type(even) .lp-section-sub,
+.lp-home > section:nth-of-type(even) .mk-card p,
+.lp-home > section:nth-of-type(even) .mk-muted,
+.lp-home > section:nth-of-type(even) .mk-fine,
+.lp-home > section:nth-of-type(even) figcaption {
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.lp-home > section:nth-of-type(even) .mk-card,
+.lp-home > section:nth-of-type(even) .mk-audit,
+.lp-home > section:nth-of-type(even) .mk-built-card {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.34);
+  box-shadow: 0 12px 30px rgba(124, 45, 18, 0.22);
+}
+
+.lp-home > section:nth-of-type(even) .mk-sample-tag {
+  background: rgba(255, 255, 255, 0.18);
+  border-color: rgba(255, 255, 255, 0.45);
+  color: #ffffff;
+}
+
+.lp-home > section:nth-of-type(even) .mk-check {
+  background: #ffffff;
+  color: #ea580c;
+}
+
+.lp-home > section:nth-of-type(even) a {
+  color: #ffffff;
 }
 
 /* dedicated How It Works desktop landing hero (white background + orange accents) */

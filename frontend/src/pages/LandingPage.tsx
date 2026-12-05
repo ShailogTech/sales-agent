@@ -19,6 +19,7 @@ export function LandingPage({ onEnterDashboard }: { onEnterDashboard?: () => voi
 
   return (
     <MarketingLayout onEnterDashboard={onEnterDashboard}>
+      <div className="lp-home">
       {/* ---------- HERO ---------- */}
       <section className="lp-hero">
         <Lightfall
@@ -234,6 +235,7 @@ export function LandingPage({ onEnterDashboard }: { onEnterDashboard?: () => voi
 
       {/* ---------- CONTACT / BOOK A DEMO ---------- */}
       <DemoBooking />
+      </div>
     </MarketingLayout>
   );
 }
