@@ -4130,14 +4130,14 @@ body:has(.save-bar) .tutor-card {
 .lp-hero {
   position: relative; /* anchors the aurora backdrop */
   overflow: hidden; /* drifting blobs clip at the hero — never a scrollbar */
-  max-width: 1180px;
+  max-width: 1280px;
   margin: 0 auto;
-  padding: 12px 24px 20px;
-  min-height: calc(100vh - 64px); /* navbar + hero = exactly one viewport */
+  padding: 8px 32px 16px;
+  min-height: calc(100vh - 76px); /* navbar + hero = fits one desktop viewport */
   display: grid;
-  grid-template-columns: 1fr 1.05fr;
+  grid-template-columns: 0.92fr 1.18fr;
   align-items: center;
-  gap: 44px;
+  gap: 36px;
   /* no own background — lets the sunrise shade from .lp show through */
 }
 /* hero content paints above the aurora backdrop */
@@ -4222,9 +4222,9 @@ body:has(.save-bar) .tutor-card {
   mix-blend-mode: multiply;
 }
 .lp-hero-video {
-  max-width: 100%;
-  max-height: calc(100vh - 150px); /* never pushes the hero past the fold */
-  width: auto;
+  width: 100%;
+  max-width: 680px;
+  max-height: calc(100vh - 108px); /* larger animation while fitting one desktop screen */
   /* the mp4 has a white studio background — multiply melts it into the
      sunrise gradient so no white box shows (content keeps its colors) */
   mix-blend-mode: multiply;

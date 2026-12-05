@@ -47,9 +47,6 @@ export function LandingPage({ onEnterDashboard }: { onEnterDashboard?: () => voi
             <br />
             Win the <span className="lp-accent">Deal.</span>
           </h1>
-          <p className="lp-hero-tagline">
-            Keep every sender <span className="lp-accent">warm.</span> Land every <span className="lp-accent">send.</span>
-          </p>
           <p className="lp-desc">
             A smarter way to manage leads, track customer interactions, and organize your sales journey. Keep everything
             connected in one place and turn customer relationships into business growth.
