@@ -155,10 +155,10 @@ export function FloatingPillNavigation({
                 userSelect: 'none',
                 WebkitUserSelect: 'none',
                 fontFamily: "var(--font, 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif)",
-                fontSize: '15px',
+                fontSize: '16.5px',
                 fontWeight: 500,
                 letterSpacing: '-0.005em',
-                lineHeight: '22px',
+                lineHeight: '24px',
                 whiteSpace: 'nowrap',
               }}
             >

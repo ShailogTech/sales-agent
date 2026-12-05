@@ -9,32 +9,16 @@ const NAV_ITEMS: FloatingPillNavItem[] = [
     label: 'AI',
     href: '/#ai-agents',
     dropdown: [
-      {
-        label: 'Agents',
-        href: '/#ai-agents',
-        description: 'Autonomous Search, Profile, Copywrite & Responder agents',
-      },
+      { label: 'Agents', href: '/#ai-agents' },
     ],
   },
   {
     label: 'Features',
     href: '/#features',
     dropdown: [
-      {
-        label: 'Lead automation',
-        href: '/#lead-automation',
-        description: 'Discover, audit & qualify buyers automatically',
-      },
-      {
-        label: 'Sales automation',
-        href: '/#sales-automation',
-        description: 'Personalized outreach, follow-ups & inbox warmup',
-      },
-      {
-        label: 'Process automation',
-        href: '/#process-automation',
-        description: 'Approval queues, CRM pipeline & daily digests',
-      },
+      { label: 'Lead automation', href: '/#lead-automation' },
+      { label: 'Sales automation', href: '/#sales-automation' },
+      { label: 'Process automation', href: '/#process-automation' },
     ],
   },
   { label: 'How it works', href: '/how-it-works' },
@@ -43,16 +27,8 @@ const NAV_ITEMS: FloatingPillNavItem[] = [
     label: 'Customers',
     href: '/#customers',
     dropdown: [
-      {
-        label: 'Use cases',
-        href: '/#use-cases',
-        description: 'Agencies, SaaS teams & B2B service businesses',
-      },
-      {
-        label: 'Testimonials',
-        href: '/#testimonials',
-        description: 'How teams book more meetings with WarmPulse',
-      },
+      { label: 'Use cases', href: '/#use-cases' },
+      { label: 'Testimonials', href: '/#testimonials' },
     ],
   },
   { label: 'Contact', href: '/#contact' },
