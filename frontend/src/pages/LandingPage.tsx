@@ -43,17 +43,12 @@ export function LandingPage({ onEnterDashboard }: { onEnterDashboard?: () => voi
           <h1 className="lp-hero-line">
             Find the <span className="lp-accent">Lead.</span>
             <br />
-            Spot the <span className="lp-accent">Gap.</span>
+            Know the <span className="lp-accent">Need.</span>
             <br />
             Win the <span className="lp-accent">Deal.</span>
           </h1>
           <p className="lp-hero-tagline">
             Keep every sender <span className="lp-accent">warm.</span> Land every <span className="lp-accent">send.</span>
-          </p>
-          <p className="lp-desc">
-            WarmPulse warms every sender mailbox so your sends land in the inbox. Then it finds real businesses in the
-            cities and industries you pick, reads each website, and writes a short audit of what it is missing. Then it
-            drafts a cold email that points to those exact gaps — and waits for you to approve it.
           </p>
           <div className="lp-actions">
             <SpecularButton
