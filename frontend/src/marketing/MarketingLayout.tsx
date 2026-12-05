@@ -1,6 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { FloatingPillNavigation, type FloatingPillNavItem } from '../components/FloatingPillNavigation';
-import { SpecularButton } from '../components/SpecularButton';
 import { COMPANY, ROUTES } from './site';
 import '../marketing.css';
 
@@ -108,24 +107,6 @@ export function MarketingLayout({
     </a>
   );
 
-  const startNow = (
-    <SpecularButton
-      href="/?signup=1"
-      size="sm"
-      radius={999}
-      tint="#181512"
-      tintOpacity={0.82}
-      blur={14}
-      textColor="#fff7ed"
-      lineColor="#fb923c"
-      baseColor="#7c2d12"
-      idleIntensity={0.45}
-      style={{ padding: '12px 22px', fontSize: 15 }}
-    >
-      Get Started
-    </SpecularButton>
-  );
-
   return (
     <div className="lp">
       <header className={`lp-nav ${scrolled || menuOpen ? 'lp-nav-scrolled' : ''}`}>
@@ -143,7 +124,6 @@ export function MarketingLayout({
             className="lp-floating-pill-nav"
           />
           <div className="lp-nav-ctas">
-            {startNow}
             {signIn}
             {/* ≤760px the link row is hidden — this opens the mobile menu */}
             <button

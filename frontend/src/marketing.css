@@ -16,6 +16,7 @@
 }
 .lp-links a:hover { color: var(--accent-strong); background: var(--accent-soft); }
 a.lp-cta { display: inline-block; text-decoration: none; text-align: center; }
+a.lp-cta-rect { border-radius: 6px !important; }
 .lp-nav-inner > .lp-cta { justify-self: end; }
 
 /* visually hidden labels */

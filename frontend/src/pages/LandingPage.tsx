@@ -50,11 +50,15 @@ export function LandingPage({ onEnterDashboard }: { onEnterDashboard?: () => voi
           <p className="lp-hero-tagline">
             Keep every sender <span className="lp-accent">warm.</span> Land every <span className="lp-accent">send.</span>
           </p>
+          <p className="lp-desc">
+            A smarter way to manage leads, track customer interactions, and organize your sales journey. Keep everything
+            connected in one place and turn customer relationships into business growth.
+          </p>
           <div className="lp-actions">
             <SpecularButton
               href="/?signup=1"
               size="lg"
-              radius={999}
+              radius={6}
               tint="#f97316"
               tintOpacity={0.9}
               blur={16}
@@ -67,11 +71,8 @@ export function LandingPage({ onEnterDashboard }: { onEnterDashboard?: () => voi
             >
               Get Started
             </SpecularButton>
-            <a className="lp-cta lp-cta-ghost" href="#contact">
+            <a className="lp-cta lp-cta-ghost lp-cta-rect" href="#contact">
               Book a Demo
-            </a>
-            <a className="lp-cta lp-cta-ghost" href="/pricing">
-              See pricing
             </a>
           </div>
           <p className="lp-trust">
