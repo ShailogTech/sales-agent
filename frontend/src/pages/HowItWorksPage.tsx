@@ -52,11 +52,55 @@ export function HowItWorksPage() {
   return (
     <MarketingLayout>
       <section className="lp-section mk-section mk-page-head hiw-hero">
+        {/* Transparent white-outline clip art illustrations */}
+        <div className="hiw-clipart hiw-clipart-tl" aria-hidden="true">
+          <svg viewBox="0 0 140 140" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <rect x="28" y="34" width="84" height="66" rx="16" />
+            <path d="M70 16v18M46 100v14M94 100v14M16 62h12M112 62h12" />
+            <circle cx="52" cy="64" r="7" />
+            <circle cx="88" cy="64" r="7" />
+            <path d="M54 83c5 5 27 5 32 0" />
+            <circle cx="70" cy="12" r="4" />
+          </svg>
+        </div>
+        <div className="hiw-clipart hiw-clipart-tr" aria-hidden="true">
+          <svg viewBox="0 0 140 140" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M22 106h96M30 88l26-26 18 16 34-38" />
+            <path d="M90 40h18v18" />
+            <rect x="26" y="22" width="38" height="26" rx="6" />
+            <path d="M34 32h22M34 39h14" />
+          </svg>
+        </div>
+        <div className="hiw-clipart hiw-clipart-bl" aria-hidden="true">
+          <svg viewBox="0 0 140 140" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <rect x="20" y="36" width="84" height="58" rx="10" />
+            <path d="m22 42 40 28 40-28" />
+            <circle cx="104" cy="96" r="20" />
+            <path d="M104 86v11l7 4" />
+          </svg>
+        </div>
+        <div className="hiw-clipart hiw-clipart-br" aria-hidden="true">
+          <svg viewBox="0 0 140 140" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="54" cy="48" r="16" />
+            <path d="M26 98c0-15 12-26 28-26s28 11 28 26" />
+            <circle cx="96" cy="54" r="12" />
+            <path d="M84 96c0-11 9-20 21-20s20 9 20 20" />
+            <path d="m64 20 4 8 8 4-8 4-4 8-4-8-8-4 8-4z" />
+          </svg>
+        </div>
+
         <div className="hiw-hero-inner">
-          <span className="mk-sample-tag">How WarmPulse works</span>
-          <h1>From market selection to booked deals</h1>
-          <p className="lp-section-sub hiw-sub">
-            Eight automated steps from warming your mailbox to landing personalized outreach in your prospect’s inbox — with you approving every send.
+          <span className="hiw-badge">How WarmPulse works</span>
+          <h1>
+            Meet Your AI Agent.
+            <br />
+            Let Automation Drive Your Growth
+          </h1>
+          <p className="hiw-sub">
+            Automate repetitive CRM tasks, streamline follow-ups, organize customer interactions, and keep your sales workflow moving with an intelligent AI assistant.
+          </p>
+          <p className="hiw-sub hiw-sub-secondary">
+            Discover how our CRM simplifies your sales journey by organizing leads, managing customer relationships, tracking follow-ups, and monitoring every opportunity. Everything you need to turn potential customers into lasting business relationships, all in one place.
           </p>
           <div className="hiw-cta-center">
             <a className="hiw-crm-btn" href="/?signin=1">
@@ -67,7 +111,7 @@ export function HowItWorksPage() {
           <ol className="hiw-steps-grid">
             {STEPS.map((s, i) => (
               <li key={s.title} className="hiw-step-card">
-                <span className="mk-step-num" aria-hidden>
+                <span className="hiw-step-num" aria-hidden>
                   {i + 1}
                 </span>
                 <div>
