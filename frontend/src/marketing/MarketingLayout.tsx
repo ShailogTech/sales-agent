@@ -182,22 +182,40 @@ export function MarketingLayout({
       <footer className="lp-footer">
         <div className="lp-footer-inner">
           <div className="lp-footer-brand">
-            <img src="/warmpulse-logo.svg" alt="WarmPulse logo" />
-            <strong>{COMPANY.product}</strong>
-            <p>{COMPANY.tagline}</p>
+            <div className="lp-footer-logo-wrap">
+              <img src="/warmpulse-logo.svg" alt="WarmPulse logo" />
+            </div>
+            <strong>{COMPANY.product} · by {COMPANY.name}</strong>
+            <p>Find the Lead. Know the Need. Win the Deal.</p>
+            <p className="lp-footer-summary">
+              Inbox warmup, AI lead discovery, website audits, and personalized cold email outreach — all in one CRM.
+            </p>
+          </div>
+
+          <div className="lp-footer-col">
+            <strong className="lp-footer-heading">Platform</strong>
+            <ul className="lp-footer-details">
+              <li>AI Agents · Search, Profile, Copywrite &amp; Responder</li>
+              <li>Lead, Sales &amp; Process Automation</li>
+              <li>Inbox Warmup &amp; Daily 8 PM IST Reports</li>
+              <li><a href="/pricing">View Plans &amp; Pricing →</a></li>
+            </ul>
           </div>
 
           <div className="lp-footer-contact">
+            <strong className="lp-footer-heading">Contact &amp; Office</strong>
             <a href={`mailto:${COMPANY.email}`}>{COMPANY.email}</a>
             <a href={COMPANY.phoneHref}>{COMPANY.phone}</a>
             <a href={COMPANY.website} target="_blank" rel="noreferrer">
               shailog.com
             </a>
+            <span className="lp-footer-meta">{COMPANY.city}, {COMPANY.region}, India</span>
+            <span className="lp-footer-meta">Mon–Sat · 9:30 AM – 6:30 PM IST</span>
           </div>
         </div>
 
         <div className="lp-footer-bar">
-          <span>© {new Date().getFullYear()} {COMPANY.name}</span>
+          <span>© {new Date().getFullYear()} {COMPANY.name}. All rights reserved.</span>
           <nav className="lp-footer-legal" aria-label="Legal">
             <a href="/privacy">Privacy</a>
             <a href="/terms">Terms</a>

@@ -4393,72 +4393,119 @@ body:has(.save-bar) .tutor-card {
   text-decoration: none;
 }
 .lp-footer {
-  margin-top: 16px;
-  background: linear-gradient(180deg, #ffffff 0%, #fff6ee 42%, #ffe7d3 100%);
-  color: var(--text);
-  border-top: 1px solid var(--accent-border);
+  margin-top: 24px;
+  background: linear-gradient(135deg, #7c2d12 0%, #9a3412 48%, #c2410c 100%);
+  color: #ffffff;
+  border-top: 1px solid rgba(255, 255, 255, 0.18);
 }
 .lp-footer-inner {
   max-width: 1180px;
   margin: 0 auto;
-  padding: 48px 24px 32px;
+  padding: 52px 24px 36px;
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: 1.25fr 1fr auto;
   align-items: start;
-  gap: 32px;
+  gap: 40px;
 }
 .lp-footer-brand { display: grid; gap: 10px; justify-items: start; }
-.lp-footer-brand img { height: 34px; width: auto; }
+.lp-footer-logo-wrap {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: #ffffff;
+}
+.lp-footer-brand img { height: 30px; width: auto; display: block; }
 .lp-footer-brand strong {
   font-size: 18px;
   letter-spacing: -0.01em;
-  color: var(--text);
+  color: #ffffff;
 }
 .lp-footer-brand p {
   margin: 0;
-  color: var(--text-2);
+  color: rgba(255, 237, 213, 0.92);
   font-size: 14px;
   line-height: 1.6;
   max-width: 42ch;
 }
-.lp-footer-contact {
+.lp-footer-summary {
+  color: rgba(255, 237, 213, 0.8) !important;
+  font-size: 13.5px !important;
+}
+.lp-footer-col {
   display: grid;
   gap: 10px;
+  justify-items: start;
+  padding-top: 4px;
+}
+.lp-footer-heading {
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #fed7aa;
+  margin-bottom: 2px;
+}
+.lp-footer-details {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+  font-size: 14px;
+  color: rgba(255, 237, 213, 0.9);
+}
+.lp-footer-details a {
+  color: #ffffff;
+  font-weight: 700;
+  text-decoration: none;
+}
+.lp-footer-details a:hover {
+  color: #fed7aa;
+  text-decoration: underline;
+}
+.lp-footer-contact {
+  display: grid;
+  gap: 9px;
   justify-items: end;
   padding-top: 4px;
 }
 .lp-footer-contact a {
   font-size: 14px;
   font-weight: 600;
-  color: var(--text);
+  color: #ffffff;
   text-decoration: none;
   transition: color 0.15s ease, transform 0.15s ease;
 }
 .lp-footer-contact a:hover {
-  color: var(--accent-strong);
+  color: #fed7aa;
   transform: translateX(-2px);
+}
+.lp-footer-meta {
+  font-size: 13px;
+  color: rgba(255, 237, 213, 0.8);
 }
 .lp-footer-bar {
   max-width: 1180px;
   margin: 0 auto;
   padding: 18px 24px 28px;
-  border-top: 1px solid var(--accent-border);
+  border-top: 1px solid rgba(255, 255, 255, 0.2);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 14px;
   flex-wrap: wrap;
   font-size: 13px;
-  color: var(--text-3);
+  color: rgba(255, 237, 213, 0.85);
 }
 .lp-footer-legal { display: flex; gap: 20px; }
 .lp-footer-legal a {
-  color: var(--text-2);
+  color: #ffffff;
   text-decoration: none;
   font-weight: 600;
   transition: color 0.15s ease;
 }
-.lp-footer-legal a:hover { color: var(--accent-strong); }
+.lp-footer-legal a:hover { color: #fed7aa; }
 
 /* ==========================================================
    HOW IT WORKS — scroll-triggered horizontal card carousel
