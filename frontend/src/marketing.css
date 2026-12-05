@@ -540,9 +540,9 @@ a.lp-cta-rect { border-radius: 6px !important; }
 }
 
 .hiw-chapter {
-  font-size: 12.5px;
+  font-size: 14px;
   font-weight: 700;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   color: #c2410c;
 }
@@ -550,13 +550,13 @@ a.lp-cta-rect { border-radius: 6px !important; }
 .hiw-steps-stack {
   display: flex;
   flex-direction: column;
-  gap: 44px;
+  gap: 56px;
 }
 
 .hiw-step-row {
   display: grid;
-  grid-template-columns: 1.15fr 0.85fr;
-  gap: 36px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 72px;
   align-items: center;
 }
 
@@ -587,7 +587,7 @@ a.lp-cta-rect { border-radius: 6px !important; }
 
 .hiw-step-art img {
   width: 100%;
-  max-width: 240px;
+  max-width: 280px;
   height: auto;
   object-fit: contain;
   mix-blend-mode: multiply;
@@ -596,27 +596,28 @@ a.lp-cta-rect { border-radius: 6px !important; }
 .hiw-step-num {
   display: inline-grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   border-radius: 10px;
   background: var(--accent-soft, #ffe8d6);
   border: 1px solid var(--accent-border, #f6c9a0);
   color: var(--accent-strong, #c2410c);
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 800;
 }
 
 .hiw-step-title {
-  margin: 0 0 8px;
-  font-size: 22px;
+  margin: 0 0 12px;
+  font-size: 27px;
+  line-height: 1.25;
   font-weight: 700;
   color: #111111;
 }
 
 .hiw-step-text {
   margin: 0;
-  font-size: 15.5px;
-  line-height: 1.65;
+  font-size: 18px;
+  line-height: 1.7;
   color: #33302c;
 }
 

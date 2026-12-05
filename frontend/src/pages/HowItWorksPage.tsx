@@ -92,8 +92,9 @@ export function HowItWorksPage() {
         const tl = gsap.timeline({
           scrollTrigger: {
             trigger: row,
-            start: 'top 84%',
-            once: true,
+            start: 'top 88%',
+            end: 'bottom 10%',
+            toggleActions: 'play reverse play reverse',
           },
         });
         if (left) {
