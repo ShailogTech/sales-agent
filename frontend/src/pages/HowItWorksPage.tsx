@@ -11,41 +11,49 @@ import { useDocumentMeta } from '../marketing/seo';
 const STEPS = [
   {
     num: '01',
+    img: '/hiw-step-01.png',
     title: 'Get Ready to Connect',
     text: "Prepare your business email for outreach with a gradual sending process. WarmPulse helps build your email reputation so your messages have a better chance of reaching customers' inboxes.",
   },
   {
     num: '02',
+    img: '/hiw-step-02.png',
     title: 'Define Your Audience',
     text: "Tell WarmPulse who you're looking for. Choose your target industries and locations to identify businesses that match your ideal customer profile.",
   },
   {
     num: '03',
+    img: '/hiw-step-03.png',
     title: 'Find Your Next Customer',
     text: 'Discover potential customers through web searches and Google Maps. WarmPulse automatically filters out irrelevant listings so you can focus on genuine business opportunities.',
   },
   {
     num: '04',
+    img: '/hiw-step-04.png',
     title: 'Discover Business Opportunities',
     text: 'Let AI analyze business websites to identify strengths and improvement areas. Get insights into website performance, mobile experience, Google visibility, contact options, and content, along with a potential score from 0–100.',
   },
   {
     num: '05',
+    img: '/hiw-step-05.png',
     title: 'Connect with the Right People',
     text: 'Find available business email addresses and phone numbers through websites and Google Maps. Keep your lead database organized with relevant contact information and optional external lookup integrations.',
   },
   {
     num: '06',
+    img: '/hiw-step-06.png',
     title: 'Make Every Message Personal',
     text: "Generate personalized outreach emails based on each business's specific needs and improvement opportunities. Create meaningful first impressions instead of sending generic messages.",
   },
   {
     num: '07',
+    img: '/hiw-step-07.png',
     title: 'Approve and Reach Out',
     text: 'Review every AI-generated email before sending. Approve the messages you like and send them directly through your connected mailbox, with an unsubscribe option.',
   },
   {
     num: '08',
+    img: '/hiw-step-08.png',
     title: 'Track Progress. Drive Growth.',
     text: 'Monitor new leads, email drafts, sent messages, and sales activities from one dashboard. Receive daily performance reports at 8 PM IST and manage separate workspaces for different clients.',
   },
@@ -69,13 +77,13 @@ export function HowItWorksPage() {
 
     gsap.registerPlugin(ScrollTrigger);
     const ctx = gsap.context(() => {
-      const pairs = gsap.utils.toArray<HTMLElement>('.hiw-step-pair', el);
-      pairs.forEach((pair) => {
-        const left = pair.querySelector('.hiw-step-left');
-        const right = pair.querySelector('.hiw-step-right');
+      const rows = gsap.utils.toArray<HTMLElement>('.hiw-step-row', el);
+      rows.forEach((row) => {
+        const left = row.querySelector('.hiw-anim-left');
+        const right = row.querySelector('.hiw-anim-right');
         const tl = gsap.timeline({
           scrollTrigger: {
-            trigger: pair,
+            trigger: row,
             start: 'top 84%',
             once: true,
           },
@@ -83,16 +91,16 @@ export function HowItWorksPage() {
         if (left) {
           tl.fromTo(
             left,
-            { x: -90, opacity: 0 },
-            { x: 0, opacity: 1, duration: 0.72, ease: 'power3.out' }
+            { x: -84, opacity: 0 },
+            { x: 0, opacity: 1, duration: 0.7, ease: 'power3.out' }
           );
         }
         if (right) {
           tl.fromTo(
             right,
-            { x: 90, opacity: 0 },
-            { x: 0, opacity: 1, duration: 0.72, ease: 'power3.out' },
-            '-=0.48'
+            { x: 84, opacity: 0 },
+            { x: 0, opacity: 1, duration: 0.7, ease: 'power3.out' },
+            '-=0.45'
           );
         }
       });
@@ -100,11 +108,6 @@ export function HowItWorksPage() {
 
     return () => ctx.revert();
   }, []);
-
-  const stepPairs: [typeof STEPS[number], typeof STEPS[number]][] = [];
-  for (let i = 0; i < STEPS.length; i += 2) {
-    stepPairs.push([STEPS[i], STEPS[i + 1]]);
-  }
 
   return (
     <MarketingLayout>
@@ -273,28 +276,25 @@ export function HowItWorksPage() {
 
       <section className="lp-section mk-section hiw-steps-band" ref={stepsWrapRef} aria-label="Step by step workflow">
         <div className="hiw-steps-stack">
-          {stepPairs.map(([leftStep, rightStep]) => (
-            <div key={leftStep.num} className="hiw-step-pair">
-              <article className="hiw-step-card hiw-step-left">
-                <span className="hiw-step-num" aria-hidden>
-                  {leftStep.num}
-                </span>
-                <div>
-                  <h2 className="hiw-step-title">{leftStep.title}</h2>
-                  <p className="hiw-step-text">{leftStep.text}</p>
+          {STEPS.map((step, i) => {
+            const mediaLeft = i % 2 === 1;
+            return (
+              <div key={step.num} className={`hiw-step-row${mediaLeft ? ' hiw-step-row-reverse' : ''}`}>
+                <article className={`hiw-step-card ${mediaLeft ? 'hiw-anim-right' : 'hiw-anim-left'}`}>
+                  <span className="hiw-step-num" aria-hidden>
+                    {step.num}
+                  </span>
+                  <div>
+                    <h2 className="hiw-step-title">{step.title}</h2>
+                    <p className="hiw-step-text">{step.text}</p>
+                  </div>
+                </article>
+                <div className={`hiw-step-art ${mediaLeft ? 'hiw-anim-left' : 'hiw-anim-right'}`}>
+                  <img src={step.img} alt={step.title} loading="lazy" />
                 </div>
-              </article>
-              <article className="hiw-step-card hiw-step-right">
-                <span className="hiw-step-num" aria-hidden>
-                  {rightStep.num}
-                </span>
-                <div>
-                  <h2 className="hiw-step-title">{rightStep.title}</h2>
-                  <p className="hiw-step-text">{rightStep.text}</p>
-                </div>
-              </article>
-            </div>
-          ))}
+              </div>
+            );
+          })}
         </div>
       </section>
 
