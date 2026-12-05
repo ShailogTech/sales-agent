@@ -1,8 +1,10 @@
 """Platform admin API (/api/platform/*).  Platform operators only: every route
-is IsPlatformAdmin (workspace None, is_staff) and, except 2fa setup/confirm/
-verify, also requires a TOTP-verified token session.  Tenant data is read with
-the explicit `all_tenants` managers HERE ONLY; per-tenant work runs inside
-workspace_context.  Every write needs a reason and is written to PlatformAuditLog."""
+is IsPlatformAdmin (workspace None, is_staff) and, except the 2FA routes, also
+requires a session that passed the second check (core.authz.otp_satisfied: a
+verified code when the admin has two-factor, the password when not).
+Tenant data is read with the explicit `all_tenants` managers HERE ONLY;
+per-tenant work runs inside workspace_context.  Every write needs a reason and
+is written to PlatformAuditLog."""
 
 import functools
 import os
@@ -17,11 +19,22 @@ from rest_framework.pagination import PageNumberPagination
 from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
 
-from core import lockout, totp
-from core.models import PlatformSession, User, Workspace
+from core import accounts, impersonation, lockout, roles
+from core.authz import (
+    handle_2fa_confirm,
+    handle_2fa_disable,
+    handle_2fa_rotate_confirm,
+    handle_2fa_rotate_start,
+    handle_2fa_setup,
+    handle_2fa_status,
+    handle_2fa_verify,
+    is_platform_admin,
+)
+from core.models import ImpersonationTicket, User, Workspace
 from core.permissions import IsPlatformAdmin, IsPlatformAdminWithOTP
 from core.tenancy import workspace_context
 from core.throttles import OtpThrottle
+from core.warmup_accounts import WarmupAccountsError
 
 from . import metrics, payments
 from .entitlements import METERS, get_entitlement
@@ -69,71 +82,50 @@ def _page(request, qs, row):
 
 
 # ------------------------------------------------------------------ 2FA
-def _otp_locked_key(user):
-    return f'otp:{user.pk}'
-
-
-def _check_code(request, secret):
-    """(step, error Response).  Lockout: 10 failures / 15 min per user."""
-    user = request.user
-    if lockout.is_locked(_otp_locked_key(user), ''):
-        return None, Response({'error': 'too_many_attempts'}, status=429)
-    code = request.data.get('code') if hasattr(request.data, 'get') else ''
-    last = 0
-    if secret == user.totp_secret:   # replay guard across all of this admin's sessions
-        last = max([ps.last_otp_step for ps in
-                    PlatformSession.objects.filter(token__user=user)] or [0])
-    step = totp.match_step(secret, code if isinstance(code, str) else '', last_step=last)
-    if step is None:
-        lockout.record_failure(_otp_locked_key(user), '')
-        return None, _bad('invalid_code', 'Invalid or expired code.')
-    lockout.clear(_otp_locked_key(user), '')
-    return step, None
-
-
-def _mark_verified(request, step):
-    PlatformSession.objects.update_or_create(
-        token=request.auth, defaults={'otp_verified_at': timezone.now(), 'last_otp_step': step})
+@platform_api('GET', otp=True)
+def tfa_status(request):
+    return handle_2fa_status(request)
 
 
 @platform_api('POST', otp=False)
 def tfa_setup(request):
-    u = request.user
-    if u.totp_secret:
-        return _bad('already_enrolled', 'Two-factor is already set up.', 409)
-    u.totp_pending = totp.new_secret()
-    u.save(update_fields=['totp_pending'])
-    return Response({'secret': u.totp_pending,
-                     'otpauth_uri': totp.otpauth_uri(u.totp_pending, u.email or u.username)})
+    return handle_2fa_setup(request, already_detail='Two-factor is already set up.')
 
 
 @platform_api('POST', otp=False, extra_throttles=(OtpThrottle,))
 def tfa_confirm(request):
-    u = request.user
-    if u.totp_secret:
-        return _bad('already_enrolled', 'Two-factor is already set up.', 409)
-    if not u.totp_pending:
-        return _bad('not_started', 'Start setup first.')
-    step, err = _check_code(request, u.totp_pending)
-    if err:
-        return err
-    u.totp_secret, u.totp_pending = u.totp_pending, ''
-    u.save(update_fields=['totp_secret', 'totp_pending'])
-    _mark_verified(request, step)
-    _audit(request, 'platform.2fa_enrolled', None)
-    return Response({'enrolled': True, 'verified': True})
+    return handle_2fa_confirm(
+        request,
+        already_detail='Two-factor is already set up.',
+        on_done=lambda: _audit(request, 'platform.2fa_enrolled', None),
+    )
 
 
 @platform_api('POST', otp=False, extra_throttles=(OtpThrottle,))
 def tfa_verify(request):
-    u = request.user
-    if not u.totp_secret:
-        return _bad('not_enrolled', 'Set up two-factor first.', 409)
-    step, err = _check_code(request, u.totp_secret)
-    if err:
-        return err
-    _mark_verified(request, step)
-    return Response({'verified': True})
+    return handle_2fa_verify(request, not_enrolled_detail='Set up two-factor first.')
+
+
+@platform_api('POST', otp=True, extra_throttles=(OtpThrottle,))
+def tfa_disable(request):
+    return handle_2fa_disable(
+        request,
+        on_done=lambda: _audit(request, 'platform.2fa_disabled', None),
+    )
+
+
+@platform_api('POST', otp=True, extra_throttles=(OtpThrottle,))
+def tfa_rotate(request):
+    return handle_2fa_rotate_start(request)
+
+
+@platform_api('POST', otp=True, extra_throttles=(OtpThrottle,))
+def tfa_rotate_confirm(request):
+    return handle_2fa_rotate_confirm(
+        request,
+        on_done=lambda: _audit(request, 'platform.2fa_rotated', None),
+    )
+
 
 
 # ------------------------------------------------------------------ overview / marketing
@@ -145,6 +137,217 @@ def overview(request):
 @platform_api('GET')
 def marketing(request):
     return Response(metrics.marketing())
+
+
+# ------------------------------------------------------------------ accounts
+# The console's Users page lists the REAL accounts (everyone who can sign
+# in). The warmup side's copies of people are only joined to them, by email,
+# in the app.
+
+# what core.authz.is_platform_admin decides, as a query
+_PLATFORM_ADMIN_Q = Q(workspace__isnull=True, is_staff=True, is_active=True)
+_UNVERIFIED_Q = Q(email_verified_at__isnull=True) & ~_PLATFORM_ADMIN_Q
+_ACCOUNT_STATUS_Q = {
+    'pending': _UNVERIFIED_Q,
+    'suspended': Q(is_active=False) | Q(workspace__is_active=False),
+    'active': (Q(is_active=True) & (Q(email_verified_at__isnull=False) | _PLATFORM_ADMIN_Q)
+               & (Q(workspace__isnull=True) | Q(workspace__is_active=True))),
+}
+_ACCOUNT_STATUS_Q['suspended'] = _ACCOUNT_STATUS_Q['suspended'] & ~_UNVERIFIED_Q
+_ACCOUNT_STATUS_Q['deleted'] = Q(deleted_at__isnull=False)      # listed only when asked for
+
+
+def _account_status(u):
+    """"pending" = the email was not verified yet. A platform admin is never
+    pending (the owner creates those accounts by hand)."""
+    if u.deleted_at is not None:
+        return 'deleted'
+    if u.email_verified_at is None and not is_platform_admin(u):
+        return 'pending'
+    if not u.is_active or (u.workspace is not None and not u.workspace.is_active):
+        return 'suspended'
+    return 'active'
+
+
+def _account_row(u, sub=None):
+    ws = u.workspace
+    name = f'{u.first_name} {u.last_name}'.strip()
+    return {
+        'id': u.pk, 'email': u.email, 'username': u.username, 'name': name,
+        'role': 'platform_admin' if is_platform_admin(u) else u.role,
+        'is_platform_admin': is_platform_admin(u),
+        'workspace': {'id': ws.pk, 'name': ws.name, 'slug': ws.slug} if ws else None,
+        # owners + admins that could take over, this account included: 1 means
+        # "the workspace stops with this one"
+        'workspace_admins': (User.objects.filter(workspace=ws, role__in=accounts.RUNS_IT,
+                                                 is_active=True, deleted_at__isnull=True).count() if ws else 0),
+        # the accounts of the workspace that are not deleted, this one included
+        'workspace_accounts': (User.objects.filter(workspace=ws, deleted_at__isnull=True).count() if ws else 0),
+        'plan': sub.plan.name if sub else None,
+        'plan_code': sub.plan.code if sub else None,
+        'plan_status': sub.status if sub else None,
+        'status': _account_status(u),
+        'two_factor': bool(u.totp_secret),
+        'last_login': u.last_login,
+        'joined': u.date_joined,
+        'deleted_at': u.deleted_at,
+        'deleted_by': u.deleted_by.username if u.deleted_by_id else None,
+        'purges_at': accounts.purge_date(u.deleted_at),
+    }
+
+
+@platform_api('GET')
+def users(request):
+    qs = User.objects.select_related('workspace', 'deleted_by').order_by('-id')
+    for word in (request.query_params.get('q') or '').split():
+        qs = qs.filter(Q(email__icontains=word) | Q(username__icontains=word)
+                       | Q(first_name__icontains=word) | Q(last_name__icontains=word)
+                       | Q(workspace__name__icontains=word))
+    role = request.query_params.get('role') or ''
+    if role == 'platform_admin':
+        qs = qs.filter(_PLATFORM_ADMIN_Q)
+    elif role:
+        qs = qs.filter(role=role, workspace__isnull=False)
+    status = request.query_params.get('status') or ''
+    if status and status not in _ACCOUNT_STATUS_Q:
+        # never ignored: a filter that matched nothing would quietly list every account
+        return _bad('bad_status', 'Unknown status.')
+    if status == 'deleted':
+        qs = qs.filter(_ACCOUNT_STATUS_Q['deleted'])
+    else:
+        qs = qs.exclude(deleted_at__isnull=False)       # a deleted account is listed only under "Deleted"
+        if status:
+            qs = qs.filter(_ACCOUNT_STATUS_Q[status])
+    pg = _Pager()
+    items = pg.paginate_queryset(qs, request)
+    subs = _subs_for([u.workspace_id for u in items if u.workspace_id])
+    return pg.get_paginated_response(
+        [_account_row(u, subs.get(u.workspace_id) if u.workspace_id else None) for u in items])
+
+
+def _cannot_enter(admin, target):
+    """(error, detail, status) when `admin` may not enter as `target`, else None."""
+    if target is None:
+        return 'not_found', 'No such account.', 404
+    if is_platform_admin(target):
+        return 'cannot_impersonate', 'Super admin accounts cannot be entered — not even yourself.', 400
+    if target.workspace is None:      # an account nobody gave a company (made by hand)
+        return 'cannot_impersonate', 'This account has no workspace to enter.', 400
+    if target.deleted_at is not None:
+        return 'cannot_impersonate', 'This account was deleted.', 400
+    if not target.is_active:
+        return 'cannot_impersonate', 'This account is switched off.', 400
+    if not target.workspace.is_active:
+        return 'cannot_impersonate', 'This workspace is stopped.', 400
+    return None
+
+
+@platform_api('POST')
+def user_impersonate(request, user_id):
+    """Issue an "Enter as user" ticket for one workspace account. The ticket
+    is returned once, raw; only its hash is kept (core.impersonation)."""
+    reason, err = _reason(request)
+    if err:
+        return err
+    target = User.objects.select_related('workspace').filter(pk=user_id).first()
+    problem = _cannot_enter(request.user, target)
+    if problem:
+        return _bad(*problem)
+    ticket = impersonation.new_ticket()
+    ImpersonationTicket.objects.create(
+        key_hash=impersonation.hash_ticket(ticket), admin=request.user, target=target,
+        workspace=target.workspace, reason=reason, admin_ip=_ip(request))
+    _audit(request, 'platform.impersonate.issue', target.workspace, reason=reason,
+           target_user_id=target.pk, target_email=target.email, target_username=target.username)
+    ws = target.workspace
+    return Response({
+        'ticket': ticket,
+        'starts_within_minutes': int(impersonation.START_WITHIN.total_seconds() // 60),
+        'lasts_minutes': int(impersonation.LASTS.total_seconds() // 60),
+        'user': {'id': target.pk, 'username': target.username, 'email': target.email},
+        'workspace': {'id': ws.pk, 'name': ws.name, 'slug': ws.slug},
+    })
+
+
+def _warmup_refused(exc):
+    """The answer when the warmup service could not do its part: that nothing
+    was changed (it always is, unless a step stayed done), and then why. A
+    service that refused ON PURPOSE keeps its own words and its own status —
+    'unavailable' is for one that is down."""
+    head = 'Nothing was changed. ' if exc.unchanged else ''
+    code = 'warmup_refused' if exc.status_code < 500 else 'warmup_unavailable'
+    return _bad(code, f'{head}{exc.detail}', exc.status_code)
+
+
+@platform_api('POST')
+def user_delete(request, user_id):
+    """Delete an account. It can be brought back for 30 days (core.accounts);
+    the typed e-mail address is the confirmation that this is the right one."""
+    reason, err = _reason(request)
+    if err:
+        return err
+    target = User.objects.select_related('workspace').filter(pk=user_id).first()
+    problem = accounts.can_delete(request.user, target)
+    if problem:
+        return _bad(*problem)
+    typed = request.data.get('confirmEmail')
+    typed = typed.strip().lower() if isinstance(typed, str) else ''
+    if not target.email or typed != target.email.strip().lower():
+        return _bad('email_mismatch', "Type the account's e-mail address to confirm.")
+    try:
+        out = accounts.delete_account(request.user, target, reason=reason, ip=_ip(request))
+    except WarmupAccountsError as exc:
+        return _warmup_refused(exc)
+    return Response({'deleted': True, **out})
+
+
+@platform_api('POST')
+def user_restore(request, user_id):
+    """Bring a deleted account back (core.accounts)."""
+    reason, err = _reason(request)
+    if err:
+        return err
+    target = User.objects.select_related('workspace').filter(pk=user_id).first()
+    if target is None:
+        return _bad('not_found', 'No such account.', 404)
+    if target.deleted_at is None:
+        return _bad('not_deleted', 'This account is not deleted.')
+    try:
+        out = accounts.restore_account(request.user, target, reason=reason, ip=_ip(request))
+    except WarmupAccountsError as exc:
+        return _warmup_refused(exc)
+    return Response({'restored': True, **out})
+
+
+@platform_api('POST')
+def user_role(request, user_id):
+    """Change an account's role — Member, Admin, Owner or Super admin
+    (core.roles). `workspace` is the company joined, when the account has none."""
+    reason, err = _reason(request)
+    if err:
+        return err
+    target = User.objects.select_related('workspace').filter(pk=user_id).first()
+    role = request.data.get('role') if hasattr(request.data, 'get') else None
+    workspace, ws_id = None, request.data.get('workspace')
+    if ws_id not in (None, ''):
+        workspace = Workspace.all_tenants.filter(pk=ws_id).first() if str(ws_id).isdigit() else None
+        if workspace is None:
+            return _bad('not_found', 'No such company.', 404)
+    problem = roles.can_change(request.user, target, role, workspace)
+    if problem:
+        return _bad(*problem)
+    try:
+        out = roles.change_role(request.user, target, role, reason=reason, workspace=workspace, ip=_ip(request))
+    except WarmupAccountsError as exc:
+        return _warmup_refused(exc)
+    return Response({'changed': True, **out})
+
+
+@platform_api('GET')
+def running_companies(request):
+    """The companies an account can join, by name (the console's role picker)."""
+    return Response([{'id': w.pk, 'name': w.name}
+                     for w in Workspace.all_tenants.filter(is_active=True).order_by('name')])
 
 
 # ------------------------------------------------------------------ tenants
@@ -194,7 +397,9 @@ def _subs_for(ids):
 
 @platform_api('GET')
 def tenants(request):
-    qs = Workspace.all_tenants.order_by('-id')
+    # a workspace stopped by a deletion is managed from Users (it is removed
+    # for good with its accounts), not from here
+    qs = Workspace.all_tenants.exclude(deleted_at__isnull=False).order_by('-id')
     q = (request.query_params.get('q') or '').strip()
     if q:
         owners = User.objects.filter(role='owner', email__icontains=q).values('workspace_id')

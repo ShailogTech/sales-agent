@@ -63,15 +63,48 @@ class OnboardingStatusTests(TenantTestCase):
         self.assertFalse(status['needed'])
 
 
+WIZARD_PLAN = {'buyers': ['university', 'research institute'], 'countries': [],
+               'ideal': 'Research institutes that want to publish.', 'individuals': False,
+               'services': ['Journal publishing']}
+
+
+def no_website_read(testcase, plan=WIZARD_PLAN):
+    """These flows type every answer by hand: a bare domain at the website
+    step must take the 'saved, but the page can't be read' path, and the
+    last step's "work out who to find from what you sell" must neither -
+    never the network or the model."""
+    from core.company_scrape import BadUrl
+    for patcher in (mock.patch('core.onboarding.profile_from_domain',
+                              side_effect=BadUrl('That website answered HTTP 404.')),
+                    mock.patch('core.onboarding.plan_targeting', return_value=plan)):
+        patcher.start()
+        testcase.addCleanup(patcher.stop)
+
+
 class OnboardingFlowTests(TenantTestCase):
     """Drive the whole wizard with messy, human answers."""
 
     def setUp(self):
         self.s = fresh_settings()
         self.u = User.objects.create_user(username='op', password='pass12345')
+        no_website_read(self)
 
     def answer(self, text):
         return onboarding_reply(text, self.u, self.s)
+
+    def test_a_name_another_company_has_is_refused_and_asked_again(self):
+        """One company, one name (core.identity): the step is asked again, and
+        the name that is saved is also the workspace's."""
+        from billing.tests.test_entitlements import make_ws
+        from core.models import Workspace
+        make_ws('taken')                                     # another company, named "taken"
+        r = self.answer('Taken')
+        self.assertIn('already the name of another company', r)
+        self.assertEqual(self.s.company_name, '')
+        self.assertEqual(onboarding_status(self.u, self.s)['stepKey'], 'company')
+        r = self.answer('My company is Brew & Byte Studios')
+        self.assertEqual(self.s.company_name, 'Brew & Byte Studios')
+        self.assertEqual(Workspace.all_tenants.get(pk=self.s.workspace_id).name, 'Brew & Byte Studios')
 
     def test_full_happy_path_buyer(self):
         r = self.answer('My company is Brew & Byte Studios')
@@ -493,6 +526,7 @@ class IcpStepTests(TenantTestCase):
         self.s.target_countries = 'United States'
         self.s.save()
         self.u = User.objects.create_user(username='op', password='pass12345')
+        no_website_read(self)
 
     def test_icp_stored_and_llm_extraction_merged(self):
         self.s.target_industries = ''
@@ -539,3 +573,293 @@ class IcpStepTests(TenantTestCase):
         self.assertEqual(STEP_KEYS,
                          ['company', 'services', 'website', 'target', 'countries',
                           'icp', 'ai_key', 'email'])
+
+
+class RunsGateTests(TenantTestCase):
+    """New workspaces are born PAUSED; completing the setup wizard is what
+    turns the autopilot on — and only when the wizard actually leaves
+    proper data behind (company name, what it sells, who to find: core.
+    lead_gate). Finishing or skipping it with nothing typed keeps it off:
+    that used to switch it on, and an empty workspace then fetched leads."""
+
+    def setUp(self):
+        from billing.tests.test_entitlements import make_ws
+        self.u = User.objects.create_user(username='gate-owner', password='pw123456',
+                                          role='owner', workspace=make_ws('gate-co'))
+
+    def test_new_workspace_runs_paused(self):
+        from core.tenancy import workspace_context
+        with workspace_context(self.u.workspace):
+            self.assertFalse(AppSettings.load().runs_enabled)
+
+    def test_onboarding_done_enables_runs_once_the_data_is_there(self):
+        from core.onboarding import _save_state
+        from core.tenancy import workspace_context
+        with workspace_context(self.u.workspace):
+            s = AppSettings.load()
+            s.company_name, s.services, s.target_industries = 'Gate Co', ['Widgets'], 'startup'
+            s.save()
+            _save_state(self.u, done=True)
+            self.assertTrue(AppSettings.load().runs_enabled)
+
+    def test_onboarding_done_with_nothing_typed_keeps_runs_off(self):
+        from core.onboarding import _save_state
+        from core.tenancy import workspace_context
+        with workspace_context(self.u.workspace):
+            _save_state(self.u, done=True, skipped=True)
+            self.assertFalse(AppSettings.load().runs_enabled)
+
+    def test_partial_setup_keeps_runs_paused(self):
+        from core.onboarding import _save_state
+        from core.tenancy import workspace_context
+        with workspace_context(self.u.workspace):
+            _save_state(self.u, started=True, step='company')   # mid-wizard
+            self.assertFalse(AppSettings.load().runs_enabled)
+
+
+class GenericTemplateTests(TenantTestCase):
+    """Every new workspace gets the GENERIC default email template —
+    placeholders only, filled from the workspace's OWN settings. No tenant
+    (not even the operator) has its copy baked into another's drafts."""
+
+    def test_provision_seeds_generic_default_template(self):
+        from core.workspaces import provision_workspace, GENERIC_EMAIL_TEMPLATE
+        from core.models import EmailTemplate
+        from billing.tests.test_entitlements import make_ws
+        from core.tenancy import workspace_context
+
+        ws = make_ws('generic-co')
+        provision_workspace(ws)
+        with workspace_context(ws):
+            t = EmailTemplate.objects.filter(is_default=True).first()
+            self.assertIsNotNone(t)
+            self.assertEqual(t.subject, GENERIC_EMAIL_TEMPLATE['subject'])
+            # pure placeholders — no tenant name/brand anywhere in it
+            for brand in ('Shailog', 'julex', 'ijrnexus', 'WarmPulse'):
+                self.assertNotIn(brand, t.subject + t.body)
+
+    def test_draft_uses_workspace_own_data_not_other_tenants(self):
+        """A workspace with NO company name set drafts with neutral sender
+        identity — never the operator's Shailog persona."""
+        from core.tenancy import workspace_context
+        from core.models import Lead, AppSettings
+        from core.pipeline import _draft_email
+        from billing.tests.test_entitlements import make_ws
+
+        ws = make_ws('plain-co')
+        with workspace_context(ws):
+            s = AppSettings.load()
+            s.company_name = ''            # nothing configured
+            s.shipped_work = ''
+            s.ai_key = ''                  # keyless → template path
+            s.save()
+            lead = Lead.objects.create(company='DentalCo', website='dentalco.com',
+                                       industry='dental clinics', has_website=True,
+                                       description='Family dental clinic.',
+                                       findings=[{'area': 'Website', 'issue': 'No online booking.',
+                                                  'recommendation': 'Add booking.', 'severity': 'medium'}])
+            subject, body, used_llm = _draft_email(lead)
+            self.assertFalse(used_llm)
+            self.assertIn('DentalCo', subject + body)          # the LEAD is the topic
+            self.assertNotIn('Shailog', body)                 # never another tenant
+            self.assertNotIn('julex', body)
+            # the SaaS-pitch fallback is the OPERATOR's vertical — with nothing
+            # configured the draft must pitch NOTHING specific instead
+            self.assertNotIn('custom SaaS platforms, marketplaces', body)
+
+
+class TargetStepAnalysisTests(TenantTestCase):
+    """Answering "who should I find?" with a LIST. Kinds of organisations are
+    used exactly as given. Things the company SELLS are added to What you
+    sell - and the AI then works out who buys them, instead of only saying
+    "those are what you sell, not who to find"."""
+
+    PLAN = {'buyers': ['university', 'research institute', 'nonprofit organization'], 'countries': [],
+            'ideal': 'Research institutes that want to publish.', 'individuals': False,
+            'services': ['Journal publishing']}
+
+    def setUp(self):
+        self.s = fresh_settings()
+        self.u = User.objects.create_user(username='owner2', password='pass12345')
+        onboarding_reply('hi', self.u)
+        onboarding_reply('Acme Journals', self.u)
+        onboarding_reply('journal publishing', self.u)
+        no_website_read(self)
+        onboarding_reply('acmejournals.example', self.u)       # -> the "who should I find?" question
+        self.assertEqual(onboarding_status(self.u, self.s)['stepKey'], 'target')
+
+    def test_kinds_of_organisations_are_taken_as_given(self):
+        with mock.patch('core.onboarding.plan_targeting') as plan:
+            reply = onboarding_reply('universities, research institutes', self.u)
+        plan.assert_not_called()
+        self.s.refresh_from_db()
+        self.assertEqual(self.s.icp_mode, 'buyer')
+        self.assertEqual(self.s.target_industries, 'universities, research institutes')
+        self.assertEqual(onboarding_status(self.u, self.s)['stepKey'], 'countries')
+        self.assertIn('universities, research institutes', reply)
+
+    def test_things_they_sell_are_added_and_the_buyers_worked_out(self):
+        with mock.patch('core.onboarding.plan_targeting', return_value=dict(self.PLAN)) as plan:
+            reply = onboarding_reply('peer reviewed journal publishing, conference proceedings', self.u)
+        plan.assert_called_once()
+        self.assertEqual(plan.call_args.kwargs['about'], 'peer reviewed journal publishing, conference proceedings')
+        self.s.refresh_from_db()
+        self.assertIn('conference proceedings', self.s.services)
+        self.assertIn('peer reviewed journal publishing', self.s.services)
+        self.assertEqual(self.s.icp_mode, 'buyer')
+        self.assertEqual(self.s.target_industries, 'university, research institute, nonprofit organization')
+        self.assertEqual(self.s.icp_notes, 'Research institutes that want to publish.')
+        self.assertEqual(onboarding_status(self.u, self.s)['stepKey'], 'countries')
+        self.assertIn('added them to What you sell', reply)
+        self.assertIn('university, research institute, nonprofit organization', reply)
+
+    def test_when_the_model_cannot_tell_it_says_so_and_nothing_is_guessed(self):
+        with mock.patch('core.onboarding.plan_targeting', return_value=None):
+            reply = onboarding_reply('peer reviewed journal publishing, conference proceedings', self.u)
+        self.s.refresh_from_db()
+        self.assertIn('conference proceedings', self.s.services)
+        self.assertEqual(self.s.target_industries, '')
+        self.assertEqual(onboarding_status(self.u, self.s)['stepKey'], 'target')
+        self.assertIn("couldn't work out who buys", reply)
+
+    def test_an_unclear_single_word_still_gets_the_plain_question(self):
+        reply = onboarding_reply('hmm', self.u)
+        self.s.refresh_from_db()
+        self.assertEqual(self.s.services, ['journal publishing'])
+        self.assertEqual(onboarding_status(self.u, self.s)['stepKey'], 'target')
+        self.assertIn('"buyers" or "agencies"', reply)
+
+
+class DomainAutofillTests(TenantTestCase):
+    """The owner pastes their DOMAIN — the AI reads the site and fills BOTH
+    setup cards: the business (name, website, what you sell, address) and
+    who to find (kinds of buyers, country). The model call itself lives in
+    core.business_profile (tested there); these tests pin the wizard."""
+
+    PROFILE = {
+        'domain': 'zylker.com', 'name': 'Zylker',
+        'description': 'CRM software for small teams.', 'address': '495 Chuves St',
+        'services': ['CRM platform', 'Sales automation'],
+        'customer_type': 'organisations',
+        'target_industries': ['small business', 'startup'],
+        'target_countries': [], 'target_cities': [], 'icp_notes': 'Small sales teams.',
+        'inferred': True,
+    }
+
+    def setUp(self):
+        self.s = fresh_settings()
+        self.u = User.objects.create_user(username='af-owner', password='pass12345')
+
+    def _paste(self, domain='zylker.com', profile=None, ai_available=True):
+        profile = dict(self.PROFILE, **(profile or {}))
+        with mock.patch('core.onboarding.profile_from_domain', return_value=profile) as pfd, \
+            mock.patch('core.onboarding.llm_available', return_value=ai_available):
+            onboarding_reply('hi', self.u)            # starts the wizard at step 0
+            reply = onboarding_reply(domain, self.u)
+        pfd.assert_called_once_with(domain)
+        self.s.refresh_from_db()
+        return reply
+
+    def test_fills_the_business_card(self):
+        self._paste()
+        self.assertEqual(self.s.company_name, 'Zylker')
+        self.assertEqual(self.s.company_website, 'zylker.com')
+        self.assertEqual(self.s.company_description, 'CRM software for small teams.')
+        self.assertEqual(self.s.company_address, '495 Chuves St')
+        self.assertEqual(self.s.services, ['CRM platform', 'Sales automation'])
+
+    def test_fills_the_who_to_find_card(self):
+        self._paste()
+        self.assertEqual(self.s.target_industries, 'small business, startup')
+        self.assertEqual(self.s.icp_notes, 'Small sales teams.')
+        self.assertEqual(self.s.target_countries, '')      # .com → worldwide
+
+    def test_reply_lists_what_was_filled_for_both_cards(self):
+        reply = self._paste()
+        self.assertIn('what you sell: CRM platform, Sales automation', reply)
+        self.assertIn("who I'll look for: small business, startup", reply)
+        self.assertIn('worldwide', reply)
+
+    def test_country_tld_sets_the_search_country(self):
+        self._paste(domain='zylker.in', profile={'domain': 'zylker.in',
+                                                 'target_countries': ['India']})
+        self.assertEqual(self.s.target_countries, 'India')
+
+    def test_only_the_mailbox_question_is_left(self):
+        reply = self._paste(ai_available=True)
+        self.assertEqual(onboarding_status(self.u, self.s)['stepKey'], 'email')
+        self.assertIn('mailbox', reply.lower())
+
+    def test_an_ai_key_is_asked_for_only_without_a_local_model(self):
+        self._paste(ai_available=False)
+        self.assertEqual(onboarding_status(self.u, self.s)['stepKey'], 'ai_key')
+
+    def test_individual_customers_get_no_invented_company_leads(self):
+        reply = self._paste(profile={'customer_type': 'individuals',
+                                     'target_industries': [], 'icp_notes': ''})
+        self.assertEqual(self.s.target_industries, '')
+        self.assertEqual(onboarding_status(self.u, self.s)['stepKey'], 'target')
+        self.assertIn('individual people', reply)
+
+    def test_site_read_but_no_buyers_worked_out_still_asks(self):
+        """Page facts only (model down, or nothing it can pin down): the
+        business card is filled, 'who to find' is still asked — never guessed."""
+        reply = self._paste(profile={'inferred': False, 'customer_type': '',
+                                     'target_industries': [], 'icp_notes': ''})
+        self.assertEqual(self.s.company_name, 'Zylker')
+        self.assertEqual(self.s.services, ['CRM platform', 'Sales automation'])
+        self.assertEqual(self.s.target_industries, '')
+        self.assertEqual(onboarding_status(self.u, self.s)['stepKey'], 'target')
+        self.assertIn("couldn't work out who buys", reply)
+
+    def test_unreadable_site_at_the_website_step_still_saves_it(self):
+        """Asked only "what's your website?": the answer stands even when the
+        page is down — the wizard just continues the normal way."""
+        from core.company_scrape import BadUrl
+        with mock.patch('core.onboarding.profile_from_domain',
+                        side_effect=BadUrl('That website answered HTTP 404.')):
+            onboarding_reply('Acme Corp', self.u)
+            onboarding_reply('gadgets', self.u)
+            reply = onboarding_reply('zylker.com', self.u)
+        self.s.refresh_from_db()
+        self.assertEqual(self.s.company_website, 'zylker.com')
+        self.assertEqual(self.s.company_name, 'Acme Corp')
+        self.assertEqual(onboarding_status(self.u, self.s)['stepKey'], 'target')
+        self.assertIn("I saved zylker.com", reply)
+        self.assertIn("couldn't read the page", reply)
+
+    def test_unreadable_site_is_reported_and_nothing_is_guessed(self):
+        from core.company_scrape import BadUrl
+        with mock.patch('core.onboarding.profile_from_domain',
+                        side_effect=BadUrl('That website answered HTTP 403.')), \
+                            mock.patch('core.onboarding.llm_available', return_value=True):
+            onboarding_reply('hi', self.u)
+            reply = onboarding_reply('dead-site.com', self.u)
+        self.s.refresh_from_db()
+        self.assertEqual((self.s.company_name, self.s.company_website, self.s.services),
+                         ('', '', []))
+        self.assertIn("couldn't read dead-site.com", reply)
+        self.assertIn('HTTP 403', reply)
+        self.assertEqual(onboarding_status(self.u, self.s)['stepKey'], 'company')
+
+    def test_typed_answers_are_not_overwritten_by_the_site(self):
+        with mock.patch('core.onboarding.profile_from_domain',
+                        return_value=dict(self.PROFILE)), \
+                            mock.patch('core.onboarding.llm_available', return_value=True):
+            onboarding_reply('Acme Corp', self.u)       # typed by hand at step 0
+            onboarding_reply('gadgets, gizmos', self.u)  # typed by hand at step 1
+            onboarding_reply('zylker.com', self.u)       # domain pasted at step 2
+        self.s.refresh_from_db()
+        self.assertEqual(self.s.company_name, 'Acme Corp')
+        self.assertEqual(self.s.services, ['gadgets', 'gizmos'])
+        self.assertEqual(self.s.company_website, 'zylker.com')
+        self.assertEqual(self.s.target_industries, 'small business, startup')
+
+    def test_a_plain_company_name_still_takes_the_normal_path(self):
+        with mock.patch('core.onboarding.profile_from_domain') as pfd:
+            onboarding_reply('hi', self.u)
+            onboarding_reply('Acme Corp', self.u)
+        pfd.assert_not_called()
+        self.s.refresh_from_db()
+        self.assertEqual(self.s.company_name, 'Acme Corp')
+        self.assertEqual(onboarding_status(self.u, self.s)['stepKey'], 'services')

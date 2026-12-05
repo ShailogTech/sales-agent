@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
 import { GlassBackdrop } from './components/Lightfall';
@@ -7,16 +7,17 @@ import { GuideWidget } from './components/GuideWidget';
 import { Tutor } from './components/Tutor';
 import { Banner, Toaster, toast } from './components/feedback';
 import { HomePage } from './pages/HomePage';
-import { ApprovalsPage } from './pages/ApprovalsPage';
-import { RepliesPage } from './pages/RepliesPage';
-import { TasksPage } from './pages/TasksPage';
+import { TodoPage } from './pages/TodoPage';
 import { LeadsPage } from './pages/LeadsPage';
 import { ActivityPage } from './pages/ActivityPage';
 import { ChatPage } from './pages/ChatPage';
 import { WarmupPage } from './pages/WarmupPage';
 import { MailPage } from './pages/MailPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { FormatScope } from './components/FormatScope';
 import { LoginPage } from './pages/LoginPage';
+import { AdminLoginPage } from './pages/AdminLoginPage';
+import { ImpersonatePage } from './pages/ImpersonatePage';
 import { SignupPage } from './pages/SignupPage';
 import { VerifyEmailPage } from './pages/VerifyEmailPage';
 import { LandingPage } from './pages/LandingPage';
@@ -26,6 +27,7 @@ import { PAYMENT_REQUIRED_EVENT, SESSION_EXPIRED_EVENT, checkAuth, getOnboarding
 import type { AuthState, PaymentRequiredInfo } from './lib/api';
 import { navigate, useRoute } from './lib/router';
 import { WorkspaceStatusProvider } from './lib/status';
+import { isImpersonatePath, isImpersonating } from './lib/impersonation';
 import { getMe } from './lib/platform';
 import type { Me } from './lib/platform';
 import { PlatformShell } from './pages/platform/PlatformShell';
@@ -36,6 +38,22 @@ type Gate = 'checking' | AuthState;
 /** Public, prerendered marketing pages (/pricing, /privacy …) render without the auth gate. */
 export default function App() {
   const path = window.location.pathname;
+  // The home file also serves every app route and carries the pre-rendered
+  // marketing page; the page template hides it before the first paint when
+  // this browser is signed in (index.html) and shows a plain loading mark.
+  // The app has now drawn its first screen — whatever it is — so let it show.
+  useEffect(() => {
+    document.documentElement.removeAttribute('data-session');
+    document.getElementById('boot')?.remove();
+  }, []);
+  // The "enter as user" tab — a platform admin inside a customer's workspace —
+  // is this page and nothing else, on every address. The ticket sits in
+  // sessionStorage, so a refresh of any in-app path brings the same tab back:
+  // never the admin's own console, never the landing page. Shell is handed in
+  // as a prop (not imported by the page) so the two files do not import each other.
+  if (isImpersonating() || isImpersonatePath(path)) {
+    return <ImpersonatePage renderShell={(onSignOut) => <Shell demo={false} onSignOut={onSignOut} />} />;
+  }
   if (isMarketingSubpage(path)) return <MarketingPage path={routeMeta(path)!.path} />;
   return <AppGate />;
 }
@@ -70,6 +88,7 @@ function AppGate() {
   // public marketing page is the entry for signed-out visitors; "Dashboard" /
   // "Start" goes to sign-in (never to open sign-up — accounts are created by the owner)
   const [landing, setLanding] = useState(() => !wantsSignIn() && !wantsSignup());
+  const [viewingHome, setViewingHome] = useState(false);
 
   const probe = useCallback(async (fresh = false) => {
     setGate('checking');
@@ -83,7 +102,7 @@ function AppGate() {
 
   // drop ?signin=1 from the address bar once read
   useEffect(() => {
-    if (wantsSignIn()) window.history.replaceState(null, '', window.location.pathname + window.location.hash);
+    if (wantsSignIn()) window.history.replaceState(null, '', window.location.pathname);
   }, []);
 
   // any 401 mid-session (token revoked/expired) → back to the sign-in screen
@@ -103,9 +122,28 @@ function AppGate() {
     </>
   );
 
+  // /<6-digits>… URLs are the admin console door: the marketing page never
+  // renders there, and a signed-out visitor gets the admin login screen
+  const slugMatch = window.location.pathname.match(/^\/(\d{6})/);
+  if (gate === 'unauthenticated' && slugMatch) {
+    // slug URL while signed out → the admin's own login door
+    if (window.location.pathname !== `/${slugMatch[1]}/login`)
+      window.history.replaceState(null, '', `/${slugMatch[1]}/login`);
+    return (
+      <>
+        <AdminLoginPage
+          slug={slugMatch[1]}
+          onLoggedIn={() => void probe(true)}
+          onHome={() => { window.location.href = '/'; }}
+        />
+        <Toaster />
+      </>
+    );
+  }
+
   // signed-out visitors see the (prerendered) landing page at once, not a spinner;
   // same element as the 'unauthenticated' branch below, so React keeps it mounted
-  if (gate === 'checking' && landing && !hasStoredToken()) {
+  if (gate === 'checking' && landing && !hasStoredToken() && !slugMatch) {
     return <LandingPage onEnterDashboard={() => setLanding(false)} />;
   }
 
@@ -124,7 +162,7 @@ function AppGate() {
 
   // the public landing page never depends on the API: a signed-out visitor keeps
   // seeing it while the backend is down; only "Sign in" reaches the offline screen
-  if (gate === 'offline' && landing && !hasStoredToken()) {
+  if (gate === 'offline' && landing && !hasStoredToken() && !slugMatch) {
     return <LandingPage onEnterDashboard={() => setLanding(false)} />;
   }
 
@@ -172,11 +210,21 @@ function AppGate() {
     );
   }
 
+  if (viewingHome) {
+    return <LandingPage onEnterDashboard={() => setViewingHome(false)} />;
+  }
+
   return (
     <RoleGate
       demo={gate === 'demo'}
+      onBackToHome={() => setViewingHome(true)}
       onSignOut={() => {
         logout();
+        // sign-out lands on the sign-in screen, never back on marketing —
+        // with path-router deep links the shell can mount while `landing`
+        // is still true (no Sign-in click ever flipped it)
+        setLanding(false);
+        setViewingHome(false);
         setGate('unauthenticated');
       }}
     />
@@ -184,9 +232,58 @@ function AppGate() {
 }
 
 /** Platform admins have no workspace: they get the platform console instead of the tenant shell. */
-function RoleGate({ demo, onSignOut }: { demo: boolean; onSignOut: () => void }) {
+function RoleGate({
+  demo,
+  onBackToHome,
+  onSignOut,
+}: {
+  demo: boolean;
+  onBackToHome: () => void;
+  onSignOut: () => void;
+}) {
   const [me, setMe] = useState<Me | null>(null);
   const [failed, setFailed] = useState(false);
+
+  // Admin slug: /<6-digits>/<page> — validated on every load, stays in the URL
+  const [adminSlug, setAdminSlug] = useState<string | null>(() => {
+    const m = window.location.pathname.match(/^\/(\d{6})/);
+    return m ? m[1] : null;
+  });
+  // null = slug check still in flight (loading) — never show 404 before it settles
+  const [slugVerified, setSlugVerified] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    if (adminSlug === null) return;
+    void (async () => {
+      try {
+        const res = await fetch('/api/admin-slug/check/', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ slug: adminSlug }),
+        });
+        setSlugVerified(res.ok);
+        if (!res.ok) document.title = '404';
+      } catch {
+        setSlugVerified(false);
+      }
+    })();
+  }, [adminSlug]);
+
+  // Re-detect slug on back/forward navigation
+  useEffect(() => {
+    const on = () => {
+      const m = window.location.pathname.match(/^\/(\d{6})/);
+      const next = m ? m[1] : null;
+      if (next !== adminSlug) {
+        setAdminSlug(next);
+        // back to "checking" until the new slug is validated — not the 404 flash
+        setSlugVerified(null);
+      }
+    };
+    window.addEventListener('popstate', on);
+    return () => window.removeEventListener('popstate', on);
+  }, [adminSlug]);
+
   const load = useCallback(() => {
     setFailed(false);
     getMe().then(setMe).catch(() => setFailed(true));
@@ -214,26 +311,69 @@ function RoleGate({ demo, onSignOut }: { demo: boolean; onSignOut: () => void })
       </div>
     );
   }
-  if (me.platform_admin && me.otp_required) {
+  if (me.otp_required) {
     return (
       <>
-        <TotpScreen onVerified={load} onSignOut={onSignOut} />
+        <TotpScreen
+          isAdmin={!!me.platform_admin}
+          onVerified={load}
+          onSignOut={onSignOut}
+        />
         <Toaster />
       </>
     );
   }
-  if (me.platform_admin) return <PlatformShell demo={demo} onSignOut={onSignOut} />;
+  // Admin console: ONLY renders when the URL carries a verified 6-digit slug
+  if (me.platform_admin) {
+    if (adminSlug !== null && slugVerified === null) {
+      // slug check in flight — neither the console nor the 404 is decided yet
+      return (
+        <div className="login-wrap">
+          <GlassBackdrop />
+          <div className="panel login-card login-card-center">
+            <LatticeLoader label="Opening the platform console…" cellSize={7} color="var(--accent)" showTimer={false} />
+          </div>
+        </div>
+      );
+    }
+    if (adminSlug !== null && slugVerified === false) {
+      // wrong slug in URL → 404
+      return (
+        <div style={{ display: 'grid', placeItems: 'center', minHeight: '100vh', background: '#0a0b0d', color: '#9aa0aa', fontFamily: 'system-ui' }}>
+          <div style={{ textAlign: 'center' }}>
+            <div style={{ fontSize: 48, fontWeight: 700, color: '#e8e9ec' }}>404</div>
+            <div style={{ marginTop: 8 }}>Page not found</div>
+          </div>
+        </div>
+      );
+    }
+    if (adminSlug !== null && slugVerified === true) {
+      return <PlatformShell demo={demo} onSignOut={onSignOut} slug={adminSlug} />;
+    }
+    // no slug in URL → admin sees the regular workspace, not the console
+  }
   return (
     <WorkspaceStatusProvider>
-      <Shell demo={demo} onSignOut={onSignOut} />
+      <Shell demo={demo} onBackToHome={onBackToHome} onSignOut={onSignOut} />
     </WorkspaceStatusProvider>
   );
 }
 
-function Shell({ demo, onSignOut }: { demo: boolean; onSignOut: () => void }) {
+function Shell({
+  demo,
+  onBackToHome,
+  onSignOut,
+}: {
+  demo: boolean;
+  onBackToHome?: () => void;
+  onSignOut: () => void;
+}) {
   const { page, sub } = useRoute();
   const [menuOpen, setMenuOpen] = useState(false);
   const [paywalled, setPaywalled] = useState(false);
+  // inside the "enter as user" tab the setup chat and the product tour belong
+  // to the customer: skipping the wizard would switch their autopilot on
+  const inside = isImpersonating();
 
   // HTTP 402 from any call: quota → toast; payment_required → persistent banner
   useEffect(() => {
@@ -249,29 +389,39 @@ function Shell({ demo, onSignOut }: { demo: boolean; onSignOut: () => void }) {
     return () => window.removeEventListener(PAYMENT_REQUIRED_EVENT, onPay);
   }, []);
 
-  // a user whose setup chat is still open lands in the Assistant once
+  // a user whose setup chat is still open lands in the Assistant once — but
+  // never hijack an explicit destination: a deep link (#/warmup, #/replies…)
+  // or an in-flight click must win over the auto-landing.
+  const pageRef = useRef(page);
+  useEffect(() => { pageRef.current = page; }, [page]);
   useEffect(() => {
-    if (demo) return;
+    if (demo || inside) return;
     getOnboarding()
       .then((state) => {
-        if (state?.needed) navigate('assistant');
+        if (state?.needed && pageRef.current === 'home') navigate('assistant');
       })
       .catch(() => undefined);
-  }, [demo]);
+  }, [demo, inside]);
 
   useEffect(() => setMenuOpen(false), [page]);
 
   return (
     <div className="app-shell">
-      <GlassBackdrop />
       {/* a button, not #main: the hash router would read that as an unknown page and bounce to Home */}
       <button type="button" className="skip-link" onClick={() => document.getElementById('main')?.focus()}>
         Skip to content
       </button>
-      <Sidebar page={page} open={menuOpen} onClose={() => setMenuOpen(false)} demo={demo} onSignOut={onSignOut} />
+      <Sidebar
+        page={page}
+        open={menuOpen}
+        onClose={() => setMenuOpen(false)}
+        demo={demo}
+        onBackToHome={onBackToHome}
+        onSignOut={onSignOut}
+      />
       {menuOpen && <div className="scrim" onClick={() => setMenuOpen(false)} aria-hidden />}
       <div className="main">
-        <TopBar page={page} onMenu={() => setMenuOpen(true)} demo={demo} />
+        <TopBar page={page} onMenu={() => setMenuOpen(true)} demo={demo} onBackToHome={onBackToHome} />
         {paywalled && (
           <Banner
             tone="warn"
@@ -286,20 +436,25 @@ function Shell({ demo, onSignOut }: { demo: boolean; onSignOut: () => void }) {
           </Banner>
         )}
         <main className="content" id="main" tabIndex={-1}>
-          {page === 'home' && <HomePage />}
-          {page === 'approvals' && <ApprovalsPage />}
-          {page === 'replies' && <RepliesPage />}
-          {page === 'tasks' && <TasksPage />}
-          {page === 'leads' && <LeadsPage tab={sub} />}
-          {page === 'activity' && <ActivityPage />}
-          {page === 'assistant' && <ChatPage />}
-          {page === 'warmup' && <WarmupPage />}
-          {page === 'mail' && <MailPage />}
-          {page === 'settings' && <SettingsPage section={sub} />}
+          {/* every page draws again the moment the person changes their format */}
+          <FormatScope>
+            {() => (
+              <>
+                {page === 'home' && <HomePage />}
+                {page === 'todo' && <TodoPage tab={sub} />}
+                {page === 'leads' && <LeadsPage tab={sub} />}
+                {page === 'activity' && <ActivityPage />}
+                {page === 'assistant' && <ChatPage />}
+                {page === 'warmup' && <WarmupPage />}
+                {page === 'mail' && <MailPage />}
+                {page === 'settings' && <SettingsPage section={sub} />}
+              </>
+            )}
+          </FormatScope>
         </main>
       </div>
       {page !== 'assistant' && <GuideWidget />}
-      <Tutor />
+      {!inside && <Tutor />}
       <Toaster />
     </div>
   );

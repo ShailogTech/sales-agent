@@ -3,6 +3,8 @@
  * Snake_case wire format; money = integer minor units + currency.
  * Live mode never fakes success; demo mode returns read-only sample data.
  */
+import { setPreferences } from './format';
+import type { Preferences } from './format';
 import { attempt, inDemo, post, put, request, requestText } from './transport';
 import type { Result } from './transport';
 
@@ -11,7 +13,11 @@ export type Cur = 'INR' | 'USD';
 export interface Me {
   platform_admin?: boolean;
   otp_required?: boolean;
+  totp_enabled?: boolean;
   email_verified?: boolean;
+  username?: string;
+  /** How this person reads dates, numbers and times on screen (lib/format.ts). */
+  preferences?: Preferences;
 }
 
 export interface Page<T> {
@@ -126,12 +132,6 @@ export interface TenantQuery {
 const DEMO_ONLY = 'Demo data is read-only. Connect to the live server to do that.';
 const demoFail = <T,>(): Result<T> => ({ ok: false, error: DEMO_ONLY });
 
-/** Intl money from integer minor units. */
-export function money(minor: number, currency: Cur): string {
-  const locale = currency === 'INR' ? 'en-IN' : 'en-US';
-  return new Intl.NumberFormat(locale, { style: 'currency', currency, maximumFractionDigits: 2 }).format(minor / 100);
-}
-
 export const pct = (v: number): string => `${(v <= 1 ? v * 100 : v).toFixed(1)}%`;
 
 export const planCode = (p: TenantRow['plan']): string => (typeof p === 'string' ? p : p?.code ?? '—');
@@ -153,8 +153,12 @@ function qs(o: Record<string, string | number | undefined>): string {
 
 export async function getMe(): Promise<Me> {
   // demo: the sample console is only reachable by opening #/platform/…
-  if (await inDemo()) return { platform_admin: window.location.hash.startsWith('#/platform'), otp_required: false };
-  return request<Me>('/auth/me/');
+  if (await inDemo()) {
+    return { platform_admin: window.location.pathname.startsWith('/platform'), otp_required: false, totp_enabled: false };
+  }
+  const me = await request<Me>('/auth/me/');
+  setPreferences(me.preferences);      // dates and numbers follow this person's choice (lib/format.ts)
+  return me;
 }
 
 export interface TotpSetup {
@@ -162,6 +166,24 @@ export interface TotpSetup {
   otpauth_uri?: string;
   otpauth_url?: string;
   provisioning_uri?: string;
+}
+
+/** The account's one authenticator and its security trail (snake_case wire).
+ *  `enrolled_at` null = 2FA is off, or it was set up before the trail
+ *  existed; an empty string = the server does not know that part. */
+export interface TwoFactorStatus {
+  enabled: boolean;
+  enrolled_at: string | null;
+  enrolled_ip: string;
+  enrolled_device: string;
+  last_used_ip: string;
+}
+
+export async function getPlatform2faStatus(): Promise<TwoFactorStatus> {
+  if (await inDemo()) {
+    return { enabled: false, enrolled_at: null, enrolled_ip: '', enrolled_device: '', last_used_ip: '' };
+  }
+  return request<TwoFactorStatus>('/platform/2fa/status/');
 }
 
 export const totpSetup = async () =>
@@ -173,6 +195,23 @@ export const totpConfirm = async (code: string) =>
 
 export const totpVerify = async (code: string) =>
   (await inDemo()) ? demoFail<unknown>() : attempt(() => request<unknown>('/platform/2fa/verify/', post({ code })));
+
+export const totpDisable = async (code: string) =>
+  (await inDemo()) ? demoFail<unknown>() : attempt(() => request<unknown>('/platform/2fa/disable/', post({ code })));
+
+export const totpRotateStart = async (code: string) =>
+  (await inDemo()) ? demoFail<TotpSetup>() : attempt(() => request<TotpSetup>('/platform/2fa/rotate/', post({ code })));
+
+export const totpRotateConfirm = async (code: string) =>
+  (await inDemo())
+    ? demoFail<unknown>()
+    : attempt(() => request<unknown>('/platform/2fa/rotate/confirm/', post({ code })));
+
+/** Settings → Account: change the signed-in account's username. */
+export async function changeUsername(username: string): Promise<Result<{ username: string }>> {
+  if (await inDemo()) return demoFail<{ username: string }>();
+  return attempt(() => request<{ username: string }>('/auth/change-username/', post({ username })));
+}
 
 /* ---------------- demo data ---------------- */
 
@@ -278,4 +317,165 @@ export async function viewPlatformInvoice(id: number | string): Promise<Result<t
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
     return true as const;
   });
+}
+
+/* ---------------- real accounts (console Users page) ---------------- */
+
+/** One sign-in account (the main system people sign in to), as
+ *  `GET /api/platform/users/` lists it. */
+export interface AccountRow {
+  id: number;
+  email: string;
+  username: string;
+  /** first + last name, '' when empty */
+  name: string;
+  role: 'owner' | 'admin' | 'member' | 'platform_admin';
+  is_platform_admin: boolean;
+  workspace: { id: number; name: string; slug: string } | null;
+  /** owners+admins that are neither deleted nor switched off, this one included */
+  workspace_admins: number;
+  /** the accounts of its workspace that are not deleted, this one included (0 with no workspace) */
+  workspace_accounts: number;
+  /** plan name */
+  plan: string | null;
+  plan_code: string | null;
+  plan_status: string | null;
+  /** pending = the email is not verified yet */
+  status: 'active' | 'suspended' | 'pending' | 'deleted';
+  two_factor: boolean;
+  last_login: string | null;
+  joined: string;
+  deleted_at: string | null;
+  /** username of the admin who deleted it */
+  deleted_by: string | null;
+  purges_at: string | null;
+}
+
+export interface AccountQuery {
+  q?: string;
+  role?: string;
+  status?: string;
+  page?: number;
+}
+
+/** A page of 25 accounts. Deleted ones come back only with `status: 'deleted'`. */
+export async function listPlatformUsers(q: AccountQuery): Promise<Page<AccountRow>> {
+  if (await inDemo()) return emptyPage<AccountRow>([]);
+  return request<Page<AccountRow>>(`/platform/users/${qs({ ...q })}`);
+}
+
+/* ---------------- enter a workspace as this user ---------------- */
+
+/** What `POST /platform/users/<id>/impersonate/` answers: one single-use
+ *  ticket, and the account and workspace it opens. */
+export interface ImpersonationIssued {
+  ticket: string;
+  starts_within_minutes: number;
+  lasts_minutes: number;
+  user: { id: number; username: string; email: string };
+  workspace: { id: number; name: string; slug: string };
+}
+
+/** Ask for the ticket that opens this account's workspace as them. The reason
+ *  (3 characters or more) is recorded under the admin's name. */
+export const issueImpersonation = async (userId: number, reason: string): Promise<Result<ImpersonationIssued>> =>
+  (await inDemo())
+    ? demoFail<ImpersonationIssued>()
+    : attempt(() => request<ImpersonationIssued>(`/platform/users/${userId}/impersonate/`, post({ reason })));
+
+/** The id of the account signed in to THIS tab, or null when it cannot be
+ *  told (demo mode, a failed answer, an answer without an id). `/auth/me/`
+ *  carries no email — only the id and the username — so an account is
+ *  recognised by its id. */
+export async function getSignedInAccountId(): Promise<number | null> {
+  if (await inDemo()) return null;
+  try {
+    const me = await request<{ id?: unknown }>('/auth/me/');
+    return typeof me.id === 'number' ? me.id : null;
+  } catch {
+    return null;
+  }
+}
+
+/* ---------------- delete an account, bring it back ---------------- */
+
+/**
+ * What `POST /platform/users/<id>/delete/` answers: whether the workspace
+ * stopped with the account, and the usernames of every account that went,
+ * this one first.
+ */
+export interface DeletedAccount {
+  deleted: boolean;
+  workspace_stopped: boolean;
+  deleted_accounts: string[];
+}
+
+/** What `POST /platform/users/<id>/restore/` answers. */
+export interface RestoredAccount {
+  restored: boolean;
+  workspace_started: boolean;
+}
+
+/**
+ * Delete the account. It can be brought back for 30 days, after that it is
+ * removed for good. The reason is recorded under the admin's name, and the
+ * typed e-mail address is what the server checks.
+ *
+ * 30 s, not the usual 10: the server pauses the warmup mailboxes of every
+ * account that goes before it touches one row, and while it may still be
+ * changing something the call must not be given up from here.
+ */
+export const deletePlatformUser = async (userId: number, body: { reason: string; confirmEmail: string }): Promise<Result<DeletedAccount>> =>
+  (await inDemo())
+    ? demoFail<DeletedAccount>()
+    : attempt(() => request<DeletedAccount>(`/platform/users/${userId}/delete/`, post(body), 30_000));
+
+/** Bring a deleted account back (30 s for the same reason). The reason is
+ *  recorded under the admin's name. */
+export const restorePlatformUser = async (userId: number, reason: string): Promise<Result<RestoredAccount>> =>
+  (await inDemo())
+    ? demoFail<RestoredAccount>()
+    : attempt(() => request<RestoredAccount>(`/platform/users/${userId}/restore/`, post({ reason }), 30_000));
+
+/* ---------------- change a role ---------------- */
+
+/** A role as the server names it. "Super admin" is `super_admin` on the wire;
+ *  the account rows call the same state `platform_admin` (`AccountRow.role`). */
+export type WireRole = 'member' | 'admin' | 'owner' | 'super_admin';
+
+/**
+ * What `POST /platform/users/<id>/role/` answers: the role the account had
+ * and the one it has now, and the company it left or joined (null when it
+ * did not).
+ */
+export interface RoleChanged {
+  changed: boolean;
+  from: WireRole;
+  to: WireRole;
+  workspace_left: { id: number; name: string; slug: string } | null;
+  workspace_joined: { id: number; name: string; slug: string } | null;
+}
+
+/**
+ * Change an account's role. `workspace` is the company joined: it is sent
+ * exactly when the account has no company and a company role is picked. The
+ * reason is recorded under the admin's name.
+ *
+ * 30 s, not the usual 10: the server asks the warmup service before it touches
+ * the account, and while it may still be changing something the call must not
+ * be given up from here.
+ */
+export const changePlatformUser = async (
+  userId: number,
+  body: { role: WireRole; reason: string; workspace?: number },
+): Promise<Result<RoleChanged>> =>
+  (await inDemo())
+    ? demoFail<RoleChanged>()
+    : attempt(() => request<RoleChanged>(`/platform/users/${userId}/role/`, post(body), 30_000));
+
+/** The companies an account without one can be given a role in: the running
+ *  ones, by name. */
+export async function listRunningCompanies(): Promise<Result<{ id: number; name: string }[]>> {
+  if (await inDemo()) return { ok: true, data: [] };
+  return attempt(() => request<{ id: number; name: string }[]>('/platform/workspaces/'));
 }

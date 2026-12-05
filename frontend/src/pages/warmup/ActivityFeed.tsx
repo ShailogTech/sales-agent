@@ -38,7 +38,7 @@ export function ActivityFeed({ items }: { items: WarmupActivityItem[] }) {
       }}
       getItemKey={(ev) => ev.id}
       animation="slide"
-      theme="dark"
+      theme="light"
       frame={false}
       width="100%"
       maxHeight={420}

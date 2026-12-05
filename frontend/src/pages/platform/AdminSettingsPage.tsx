@@ -9,14 +9,26 @@
  * tests. Reads soft-fail to safe defaults while backend stubs are 501.
  *
  * Restyled: expandable cards on the pf- grid instead of the animated glass
- * stack; the reference Region/TwoFactor panels belong to the client-side
- * settings area and are not part of this port.
+ * stack; includes animated platform-admin Two-factor security management.
  */
 import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
+import { TwoFactorPanel, type TwoFactorApi } from '../../components/TwoFactorPanel';
+import { FormatCard } from '../../components/FormatCard';
 import { Chip, Field, PageHeader, SectionLabel, Toggle } from '../../components/ui';
 import { LoadError, Skeleton, toast } from '../../components/feedback';
 import { useAsync } from '../../lib/hooks';
+import { fmtMoneyMajor, fmtNumber } from '../../lib/format';
+import {
+  changeUsername,
+  getMe,
+  getPlatform2faStatus,
+  totpConfirm,
+  totpDisable,
+  totpRotateConfirm,
+  totpRotateStart,
+  totpSetup,
+} from '../../lib/platform';
 import {
   downloadCsv,
   getAdminSettings,
@@ -298,6 +310,50 @@ export function AdminSettingsPage({ demo = false }: { demo?: boolean }) {
     ] as [string, string][];
   }, [s]);
 
+  const [twoFaEnabled, setTwoFaEnabled] = useState<boolean | null>(null);
+  const twoFaApi = useMemo<TwoFactorApi>(
+    () => ({
+      getStatus: getPlatform2faStatus,
+      setup: totpSetup,
+      confirm: totpConfirm,
+      disable: totpDisable,
+      rotateStart: totpRotateStart,
+      rotateConfirm: totpRotateConfirm,
+    }),
+    [],
+  );
+
+  // ── account: username ────────────────────────────────────────────────
+  const [currentUsername, setCurrentUsername] = useState<string | null>(null);
+  const [newUsername, setNewUsername] = useState('');
+  const [usernameBusy, setUsernameBusy] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    void getMe()
+      .then((me) => {
+        if (alive) setCurrentUsername(me.username ?? null);
+      })
+      .catch(() => {
+        /* the card still works without the current name */
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const usernameValid = /^[A-Za-z0-9_]{3,30}$/.test(newUsername);
+  const usernameDirty = usernameValid && newUsername !== currentUsername;
+
+  async function saveUsername() {
+    if (!usernameDirty) return;
+    setUsernameBusy(true);
+    const r = await changeUsername(newUsername);
+    setUsernameBusy(false);
+    if (!r.ok) return toast.error(r.error);
+    setCurrentUsername(newUsername);
+    setNewUsername('');
+    toast.success('Username updated');
+  }
+
   const anyDirty = defaultsDirty || llmDirty || oauthDirty || smtpDirty;
 
   return (
@@ -311,6 +367,71 @@ export function AdminSettingsPage({ demo = false }: { demo?: boolean }) {
           </button>
         }
       />
+
+      <SettingsCard
+        title="Two-factor authentication"
+        // the admin's own choice (2026-11-25): off is not a warning
+        summary={
+          twoFaEnabled === null
+            ? 'Checking two-factor…'
+            : twoFaEnabled
+              ? 'On · a code from your authenticator app is asked on every console sign-in'
+              : 'Off · optional, and recommended for this account'
+        }
+        tag={
+          twoFaEnabled === null ? undefined : (
+            <Chip tone={twoFaEnabled ? 'success' : 'neutral'}>{twoFaEnabled ? 'On' : 'Off'}</Chip>
+          )
+        }
+        defaultOpen
+      >
+        <TwoFactorPanel
+          api={twoFaApi}
+          demo={demo}
+          description={
+            twoFaEnabled
+              ? 'A code from your authenticator app is asked every time this account signs in to the console.'
+              : "Two-factor is optional. Keep it on if this account can enter customers' workspaces or delete accounts."
+          }
+          enabledNote="Console sign-ins and privileged platform actions require a 6-digit code from your authenticator."
+          onStatusChange={setTwoFaEnabled}
+        />
+      </SettingsCard>
+
+      {/* this person's own choice, like two-factor above: no Save row of the
+          card's own — FormatCard saves on its own button */}
+      <SettingsCard title="Format" summary="How dates, numbers and times look on your screens" defaultOpen>
+        <FormatCard />
+      </SettingsCard>
+
+      {/* ── account: change username ── */}
+      <SettingsCard
+        title="Change username"
+        summary={
+          currentUsername === null
+            ? 'Account · the name you sign in with'
+            : `Account · current username: ${currentUsername}`
+        }
+        dirty={usernameDirty}
+        savePending={usernameBusy}
+        onSave={() => void saveUsername()}
+        saveLabel="Save username"
+      >
+        <Field label="New username" hint="3–30 characters — letters, numbers and underscores">
+          <input
+            value={newUsername}
+            placeholder={currentUsername ?? 'new_username'}
+            style={{ fontFamily: 'monospace' }}
+            aria-label="New username"
+            onChange={(e) => setNewUsername(e.target.value)}
+          />
+        </Field>
+        {newUsername.length > 0 && !usernameValid && (
+          <p className="pf-error" role="alert">
+            3–30 characters — letters, numbers and underscores only.
+          </p>
+        )}
+      </SettingsCard>
 
       {error && <LoadError message={error} onRetry={() => void reload()} />}
       {!s && !error && <Skeleton rows={6} />}
@@ -364,7 +485,7 @@ export function AdminSettingsPage({ demo = false }: { demo?: boolean }) {
             {/* ── AI provider ── */}
             <SettingsCard
               title="AI provider"
-              summary={s.llm.configured ? `Key: ${s.llm.api_key_masked || '…'} · cap ${llmCap.toLocaleString()} tokens/mo` : 'API key not configured'}
+              summary={s.llm.configured ? `Key: ${s.llm.api_key_masked || '…'} · cap ${fmtNumber(llmCap)} tokens/mo` : 'API key not configured'}
               tag={<Chip tone={s.llm.configured ? 'success' : 'warn'}>{s.llm.configured ? 'Connected' : 'Missing key'}</Chip>}
               dirty={llmDirty}
               savePending={llmBusy}
@@ -377,7 +498,7 @@ export function AdminSettingsPage({ demo = false }: { demo?: boolean }) {
                 <input type="number" min={1000} step={1000} value={llmCap} onChange={(e) => setLlmCap(Number(e.target.value))} />
               </Field>
               <div className="pf-kpi">
-                <strong>${(s.llm.spend_mtd_usd ?? 0).toFixed(2)}</strong>
+                <strong>{fmtMoneyMajor(s.llm.spend_mtd_usd ?? 0, 'USD')}</strong>
                 <small>Month-to-date AI spend</small>
               </div>
               <TestResult result={llmTest.result} />

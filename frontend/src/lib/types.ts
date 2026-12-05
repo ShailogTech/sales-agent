@@ -10,18 +10,19 @@ export type AgentKey = 'search' | 'profile' | 'copywright' | 'responder';
 /** Wire ids are integers; bundled demo data uses string ids ('lead-1'). */
 export type Id = string | number;
 
-/** Top-level pages — Home · Approvals · Leads · Activity · Assistant · Warmup · Mail · Settings. */
+/** Top-level pages — Home · To Do · Leads · Activity · Assistant · Warmup · Mail · Settings. */
 export type PageKey =
   | 'home'
-  | 'approvals'
-  | 'replies'
-  | 'tasks'
+  | 'todo'
   | 'leads'
   | 'activity'
   | 'assistant'
   | 'warmup'
   | 'mail'
   | 'settings';
+
+/** Tabs inside the To Do page. */
+export type TodoTab = 'approvals' | 'replies' | 'tasks';
 
 /** Tabs inside the Leads page. */
 export type LeadsTab = 'all' | 'board' | 'reports';
@@ -37,6 +38,7 @@ export type SettingsSection =
   | 'mailboxes'
   | 'schedule'
   | 'account'
+  | 'twofactor'
   | 'billing'
   | 'advanced';
 
@@ -292,12 +294,35 @@ export interface CompanyProfile {
   address: string;
 }
 
+/** What the AI read from a company's website (POST /api/company/infer). */
+export interface CompanyInference {
+  domain: string;
+  name: string;
+  description: string;
+  address: string;
+  services: string[];
+  /** 'individuals' = single people buy (patients, shoppers, readers). */
+  customerType: 'organisations' | 'individuals' | 'both' | '';
+  /** Kinds of organisations that buy — [] when the customers are individuals. */
+  targetIndustries: string[];
+  /** Only ever the country in the domain itself (.in → India); [] = worldwide. */
+  targetCountries: string[];
+  /** One sentence about the ideal customer. */
+  icpNotes: string;
+  /** False when only the page's own facts could be read (the model added nothing). */
+  inferred: boolean;
+}
+
 export interface AiKeyConfig {
   provider: string;
   apiKey: string;
+  builtinAvailable?: boolean;
   apolloApiKey?: string; // Apollo.io — lead phone/company enrichment (masked on read)
   scalelistApiKey?: string; // Scalelist phone lookup (masked on read) — each company brings its own
   apifyApiKey?: string; // Apify Google Maps actor (masked on read)
+  /** Set by the server: true when the AI can run — a key, or the built-in
+   *  self-hosted model that needs none. Never sent back. */
+  ready?: boolean;
 }
 
 export interface SmtpConfig {
@@ -417,6 +442,10 @@ export interface WhatsAppStatus {
   error: string;
   sentToday: number;
   dailyCap: number;
+  /** WHO is linked (from the gateway session) — shown as the connection identity */
+  phone?: string;
+  pushName?: string;
+  connectedAt?: string;
 }
 
 /** Who the ICP engine hunts: buyers of our services, or peer agencies as
@@ -426,8 +455,10 @@ export type IcpMode = 'buyer' | 'agency';
 export interface TargetingState {
   countries: string[];
   industries: string[];
-  cities: string[]; // cities win over countries; [] industries = ICP auto-targeting
+  cities: string[]; // cities win over countries; [] industries = nobody to look for, so lead finding stays off
   icpMode: IcpMode;
+  /** One line about the ideal customer — steers lead vetting and every email. */
+  notes?: string;
 }
 
 /** Saved lead-targeting preset — one click on Activate copies it into the
@@ -463,6 +494,25 @@ export interface OnboardingState {
   progress: string;
 }
 
+/** Whether this workspace may find leads yet (core.lead_gate): lead finding is
+ *  off until three things are SAVED — company name, what you sell, who to find. */
+export interface LeadFetchStatus {
+  ready: boolean;
+  /** what is still missing: 'company_name' | 'services' | 'who' */
+  missing: string[];
+  /** plain words — what is missing and where to add it ('' when ready) */
+  message: string;
+}
+
+/** The last search found nothing because every search engine was rate-limiting
+ *  us (core.search_backends parks each one, 1 minute doubling to 30). Present
+ *  only while that cooldown still lasts; `inMinutes` is counted at the look. */
+export interface SearchCooldown {
+  /** when the engines open up again (ISO) */
+  until: string;
+  inMinutes: number;
+}
+
 /** Live loop state — GET /api/pipeline/status/. */
 export interface PipelineStatus {
   autopilot: boolean; // Settings → Schedule: automatic runs on/off
@@ -471,6 +521,10 @@ export interface PipelineStatus {
   cycleStartedAt: string | null;
   workerOnline: boolean; // background worker heartbeat is fresh
   nextRunInMinutes: number | null;
+  /** absent only on an older server (mid-deploy) — that server still refuses */
+  leadFetch?: LeadFetchStatus;
+  /** null when the search engines are not resting; absent on an older server */
+  searchCooldown?: SearchCooldown | null;
   lastRun: {
     id: number;
     at: string | null;
@@ -478,13 +532,20 @@ export interface PipelineStatus {
     leadsCreated: number;
     potentialsCreated: number;
     draftsCreated: number;
-    summary: { notes?: string[]; query?: string };
+    summary: {
+      notes?: string[];
+      query?: string;
+      /** the web search was paused by rate limits (the reason behind "0 leads") */
+      searchPaused?: { until: string; engines: number };
+    };
   } | null;
 }
 
 /** Outreach counters — GET /api/outreach/status/. */
 export interface OutreachStatus {
   drafts: number;
+  coldDrafts?: number;
+  followupDrafts?: number;
   approved: number;
   sent: number;
   failed: number;
@@ -496,6 +557,7 @@ export interface OutreachStatus {
   smtpConfigured: boolean;
   /** Prospect replies waiting on you (not handled, not auto-replies). */
   repliesNeedingAttention?: number;
+  interestedReplies?: number;
   repliesTotal?: number;
 }
 

@@ -1,9 +1,12 @@
 """Exhaustive offline tests for the ICP engine (core.icp).
 
-Covers: vertical detection, buyer-industry selection (default + user override
-+ agency-term dropping), and the competitor heuristic — including the
-false-positive traps that motivated the two-signal free-text rule.
+Covers: vertical detection, buyer-industry selection (model-inferred from the
+workspace's own profile + user override + peer-term dropping) and the
+competitor heuristic — including the false-positive traps that motivated the
+two-signal free-text rule.
 """
+
+from unittest import mock
 
 from django.test import SimpleTestCase
 
@@ -53,11 +56,15 @@ class GiftingVerticalTests(SimpleTestCase):
         s = gifting_seller(company_description='Order via our website shrifragrance.in')
         self.assertEqual(icp.vertical(s), 'corporate_gifting')
 
-    def test_buyers_are_event_and_corporate_industries(self):
-        buyers = icp.buyer_industries(gifting_seller())
-        self.assertIn('event management company', buyers)
-        self.assertIn('real estate builder', buyers)
-        self.assertIn('IT company', buyers)
+    def test_buyers_are_only_what_this_seller_saved(self):
+        """No built-in list and no guessing: nothing saved means nobody to
+        look for; what is saved is used, minus this seller's own kind (a
+        gift shop is a competitor, never a lead)."""
+        s = gifting_seller()
+        self.assertEqual(icp.buyer_industries(s), [])
+        s.target_industries = 'event management company, gift shop, real estate builder'
+        buyers = icp.buyer_industries(s)
+        self.assertEqual(buyers, ['event management company', 'real estate builder'])
         for industry in buyers:
             self.assertFalse(icp.NEVER_SEARCH_INDUSTRIES.search(industry),
                              msg=f'{industry} is a web-agency term')
@@ -96,8 +103,11 @@ class GiftingVerticalTests(SimpleTestCase):
 
 
 class VerticalTests(SimpleTestCase):
-    def test_empty_profile_defaults_to_web_seller(self):
-        self.assertEqual(icp.vertical(Settings()), 'web_services')
+    def test_empty_profile_stays_generic(self):
+        """Unconfigured ≠ the operator's vertical — a tenant product must
+        never assume any company's business when nothing is set."""
+        self.assertEqual(icp.vertical(Settings()), 'generic')
+
 
     def test_web_seller_signals(self):
         for services in (['web design'], ['SEO'], ['digital marketing'],
@@ -119,26 +129,38 @@ class VerticalTests(SimpleTestCase):
 
 
 class BuyerIndustryTests(SimpleTestCase):
-    def test_default_list_has_no_agency_terms(self):
-        for industry in icp.buyer_industries(web_seller()):
-            self.assertFalse(icp.NEVER_SEARCH_INDUSTRIES.search(industry),
-                             msg=f'{industry} is a peer/agency term')
+    """Who to search for: only the user's SAVED 'Who to find' list. There is
+    no built-in list (it was one seller's customers - clinics, yoga studios -
+    handed to every other seller, which filled unrelated workspaces with
+    leads from the wrong line of work) and no guessing, not even by the
+    model: its reading of a website is SAVED into the list first (Fetch,
+    the wizard, "who should I find?"), and a workspace with nothing saved
+    does not find leads at all (core.lead_gate)."""
 
-    def test_default_list_is_substantial(self):
-        self.assertGreaterEqual(len(icp.buyer_industries(web_seller())), 30)
+    def test_no_saved_list_means_nobody_to_look_for(self):
+        with mock.patch('core.ai.llm_json') as ask:          # and nothing asks the model
+            self.assertEqual(icp.buyer_industries(web_seller()), [])
+            self.assertEqual(icp.buyer_industries(gifting_seller()), [])
+        ask.assert_not_called()
 
-    def test_user_override_is_used(self):
+    def test_the_saved_list_is_used_as_given(self):
         s = web_seller(target_industries='dental clinic, gym, boutique hotel')
-        self.assertEqual(icp.buyer_industries(s),
-                         ['dental clinic', 'gym', 'boutique hotel'])
+        self.assertEqual(icp.buyer_industries(s), ['dental clinic', 'gym', 'boutique hotel'])
+
+    def test_choosing_partner_agencies_with_no_list_means_the_agency_list(self):
+        s = web_seller()
+        s.icp_mode = 'agency'
+        self.assertEqual(icp.buyer_industries(s), list(icp.AGENCY_TARGET_INDUSTRIES))
 
     def test_override_drops_agency_terms(self):
         s = web_seller(target_industries='dental clinic, web design agency, seo agency, gym')
         self.assertEqual(icp.buyer_industries(s), ['dental clinic', 'gym'])
 
-    def test_override_of_only_agency_terms_falls_back_to_buyers(self):
+    def test_override_of_only_peer_terms_searches_nothing(self):
+        """Dropping the peers must not quietly bring back somebody else's
+        customer list."""
         s = web_seller(target_industries='web design agency, digital marketing agency')
-        self.assertEqual(icp.buyer_industries(s), icp.BUYER_INDUSTRIES)
+        self.assertEqual(icp.buyer_industries(s), [])
 
     def test_override_handles_newlines_and_spaces(self):
         s = web_seller(target_industries=' dental clinic ,\ngym ,  spa  ')
@@ -198,7 +220,10 @@ class CompetitorDetectionTests(SimpleTestCase):
 
     def test_buyer_industry_tags_are_never_flagged(self):
         s = web_seller()
-        for industry in icp.BUYER_INDUSTRIES:
+        for industry in ('dental clinic', 'boutique hotel', 'gym', 'yoga studio',
+                         'restaurant', 'law firm', 'accounting firm', 'school',
+                         'real estate agency', 'construction company', 'pharmacy',
+                         'e-commerce store', 'manufacturing company', 'travel agency'):
             self.assertFalse(
                 icp.looks_like_competitor(lead(company='Some Local Business',
                                                industry=industry), s),
@@ -243,3 +268,35 @@ class CompetitorDetectionTests(SimpleTestCase):
         empty = Settings()
         # empty profile still names the default seller offering
         self.assertTrue(icp.our_services_text(empty))
+
+
+class ProductBasedSearchTests(SimpleTestCase):
+    def test_generic_seller_infers_buyer_industries_from_product_keywords(self):
+        s = Settings(
+            company_name='SunGrid Energy',
+            services=['commercial solar panel installation'],
+            company_description='We install rooftop solar panels and battery storage for factories and hospitals.',
+            target_industries='',
+        )
+        inds = icp.infer_buyer_industries(s)
+        self.assertIn('manufacturing plant', inds)
+        self.assertIn('cold storage warehouse', inds)
+
+    def test_generic_seller_can_target_saas_companies(self):
+        s = Settings(
+            company_name='PayrollFlow',
+            services=['payroll automation'],
+            company_description='Automated payroll and tax compliance for growing teams.',
+            target_industries='SaaS company, logistics company',
+        )
+        inds = icp.buyer_industries(s)
+        self.assertIn('SaaS company', inds)
+        self.assertIn('logistics company', inds)
+
+    def test_our_services_text_uses_company_description_when_services_empty(self):
+        s = Settings(
+            company_name='EcoPack',
+            services=[],
+            company_description='Biodegradable corrugated packaging boxes for D2C brands',
+        )
+        self.assertIn('Biodegradable corrugated packaging', icp.our_services_text(s))

@@ -263,10 +263,10 @@ def send_email_message(subject, body, recipients, s=None, html=None, headers=Non
     s = s or AppSettings.load()
     if mailbox is not None:
         from_email = mailbox.from_email
-        sender_name = mailbox.from_name or s.company_name or 'Agentic AI'
+        sender_name = mailbox.from_name or s.company_name or 'WarmPulse'
     else:
-        from_email = s.from_email or s.smtp_user or 'outreach@shailog.com'
-        sender_name = s.company_name or 'Agentic AI'
+        from_email = s.from_email or s.smtp_user or 'noreply@warmpulse.tech'
+        sender_name = s.company_name or 'WarmPulse'
     msg = EmailMessage()
     msg['From'] = formataddr((sender_name, from_email))
     msg['To'] = ', '.join(recipients)
@@ -320,7 +320,7 @@ def branded_email_html(content_html, s=None, unsubscribe=None):
     else:  # no logo file — fall back to a text wordmark so the header still brands
         brand = (f'<span style="font-family:Arial,Helvetica,sans-serif;font-size:18px;'
                  f'font-weight:bold;color:#ffffff;letter-spacing:2px">{html_lib.escape(name).upper()}</span>')
-    company = html_lib.escape(s.company_name) if s.company_name else 'Shailog Technologies'
+    company = html_lib.escape(s.company_name) if s.company_name else 'WarmPulse'
     footer = f'A {company} product · autonomous sales pipeline'
     if unsubscribe:
         who = ', '.join(html_lib.escape(p) for p in (s.company_name, s.company_address) if p)
@@ -556,7 +556,7 @@ def send_draft(draft, mailbox=None, connection=None):
         if mailbox is not None and not mailbox.configured():
             mailbox = None
         from_email = (mailbox.from_email if mailbox is not None
-                      else s.from_email or s.smtp_user or 'outreach@shailog.com')
+                      else s.from_email or s.smtp_user or 'noreply@warmpulse.tech')
         unsub = unsubscribe_url(draft.to_email, draft.workspace_id)
         if not s.company_address:
             log.warning('No postal address in Settings → Business; cold-email footer omits it')

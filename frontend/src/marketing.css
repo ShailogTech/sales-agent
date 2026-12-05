@@ -171,7 +171,32 @@ a.lp-cta { display: inline-block; text-decoration: none; text-align: center; }
 }
 .mk-toggle button[aria-pressed='true'] { background: var(--accent); color: #fff; }
 .mk-toggle em { font-style: normal; font-size: 12px; opacity: 0.85; }
+/* plan picker (OptionWheel + DepthCarousel) — desktop only. On mobile the
+   picker is hidden and the plain stacked cards (mk-tiers-mobile) show instead
+   (owner order: no wheel/carousel animation on phones). */
+.mk-tiers.mk-tiers-mobile { display: none; }
+.mk-picker .lp-section-sub { margin-bottom: 0; }
+/* the two option toggles sit on ONE row (they stacked awkwardly before) */
+.mk-toggles { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin: 18px 0 6px; }
+.mk-toggles .mk-toggle { margin: 0; }
+.mk-picker-grid { display: grid; grid-template-columns: 1fr; gap: 8px; margin: 20px auto 24px; }
+.mk-picker-wheel { height: 200px; }
+.mk-picker-stage { position: relative; height: 430px; }
+.mk-picker-cta { display: flex; justify-content: center; margin-top: 26px; }
+.mk-picker-cta .mk-tier-cta { margin-top: 0; }
+@media (min-width: 960px) {
+  /* wheel anchors to its RIGHT edge (side=right) so the labels curve toward
+     the card stack — no dead gap between the two halves */
+  .mk-picker-grid { grid-template-columns: minmax(0, 34%) minmax(0, 66%); align-items: center; gap: 24px; max-width: 1060px; }
+  .mk-picker-wheel { height: 340px; }
+  .mk-picker-stage { height: 540px; }
+}
 .mk-tiers { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; align-items: stretch; }
+/* mobile-only static cards: single column, picker swapped out at ≤760px */
+@media (max-width: 760px) {
+  .mk-picker { display: none; }
+  .mk-tiers.mk-tiers-mobile { display: grid; grid-template-columns: 1fr; gap: 18px; margin: 26px auto 10px; }
+}
 .mk-tier {
   position: relative;
   display: flex;

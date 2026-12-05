@@ -43,7 +43,7 @@ export function WhatsAppApprovals() {
         itemClassName="task-card-item"
         getItemKey={(m) => m.id}
         animation="pop"
-        theme="dark"
+        theme="light"
         frame={false}
         width="100%"
         maxHeight="none"

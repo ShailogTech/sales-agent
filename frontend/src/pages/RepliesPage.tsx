@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { AnimatedList } from '../components/AnimatedList';
 import { approveReplySuggestion, getReplies, markReplyHandled, pollInbox } from '../lib/api';
 import { useAsync } from '../lib/hooks';
+import { fmtDateTime, fmtNumber } from '../lib/format';
 import { useWorkspaceStatus } from '../lib/status';
 import type { Reply, ReplyClassification } from '../lib/types';
 import { Chip, PageHeader } from '../components/ui';
@@ -19,17 +20,11 @@ const TONE: Record<ReplyClassification, 'neutral' | 'accent' | 'success' | 'warn
   '': 'neutral',
 };
 
-function when(iso: string | null): string {
-  if (!iso) return '';
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? '' : d.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
-}
-
 function answerLine(r: Reply): string | null {
   const a = r.answer;
   if (!a) return null;
-  if (a.status === 'Sent') return a.sentVia === 'console' ? 'Your answer was logged — not delivered (no mailbox set up).' : `Your answer was sent ${when(a.sentAt)}.`;
-  if (a.status === 'Queued') return `Your answer is queued — sends at ~${when(a.scheduledFor)}.`;
+  if (a.status === 'Sent') return a.sentVia === 'console' ? 'Your answer was logged — not delivered (no mailbox set up).' : `Your answer was sent ${fmtDateTime(a.sentAt, 'medium')}.`;
+  if (a.status === 'Queued') return `Your answer is queued — sends at ~${fmtDateTime(a.scheduledFor, 'medium')}.`;
   if (a.status === 'Failed') return `Your answer could not be sent: ${a.error || 'unknown problem'}.`;
   if (a.status === 'Rejected') return `Your answer was stopped: ${a.error || 'not sent'}.`;
   return 'Your answer is being sent.';
@@ -66,7 +61,7 @@ function ReplyCard({ reply, onChange }: { reply: Reply; onChange: () => void }) 
           <strong>{reply.company}</strong>
           <small>
             {reply.fromEmail || reply.contact}
-            {reply.receivedAt ? ` · ${when(reply.receivedAt)}` : reply.lastActivity ? ` · ${reply.lastActivity}` : ''}
+            {reply.receivedAt ? ` · ${fmtDateTime(reply.receivedAt, 'medium')}` : reply.lastActivity ? ` · ${reply.lastActivity}` : ''}
           </small>
         </div>
         <div className="reply-chips">
@@ -101,7 +96,7 @@ function ReplyCard({ reply, onChange }: { reply: Reply; onChange: () => void }) 
 }
 
 /** REPLIES — what prospects wrote back. Nothing is answered without you. */
-export function RepliesPage() {
+export function RepliesPage({ embedded = false }: { embedded?: boolean }) {
   const { refresh } = useWorkspaceStatus();
   const replies = useAsync(getReplies, []);
   const [filter, setFilter] = useState<'needs' | 'all'>('needs');
@@ -124,6 +119,55 @@ export function RepliesPage() {
   const all = (replies.data ?? []).filter((r) => r.classification !== '' || r.bodyText);
   const shown = filter === 'needs' ? all.filter((r) => r.needsAttention) : all;
 
+  const panel = (
+    <section className="panel">
+      <div className={embedded ? 'panel-head' : undefined} style={embedded ? undefined : { marginBottom: 12 }}>
+        <fieldset className="segmented" aria-label="Which replies">
+          {(['needs', 'all'] as const).map((f) => (
+            <label key={f} className={filter === f ? 'active' : ''}>
+              <input type="radio" name="reply-filter" checked={filter === f} onChange={() => setFilter(f)} />
+              {f === 'needs' ? `Needs you (${all.filter((r) => r.needsAttention).length})` : `All (${all.length})`}
+            </label>
+          ))}
+        </fieldset>
+        {embedded && (
+          <button className="btn" onClick={checkNow} disabled={checking}>
+            {checking ? 'Checking…' : 'Check for replies now'}
+          </button>
+        )}
+      </div>
+      {replies.error ? (
+        <LoadError message={replies.error} onRetry={replies.reload} />
+      ) : replies.loading && !replies.data ? (
+        <Skeleton rows={4} height={64} />
+      ) : shown.length === 0 ? (
+        <EmptyState icon={<IconMail size={22} />} title={filter === 'needs' ? 'Nothing waiting on you' : 'No replies yet'}>
+          Replies to your emails show up here a few minutes after they reach your mailbox. Bounces and
+          out-of-office messages are handled for you.
+        </EmptyState>
+      ) : (
+        <AnimatedList
+          items={shown}
+          interactiveRows
+          listClassName="reply-list"
+          itemClassName={(r) => `reply-card${r.needsAttention ? ' needs-you' : ''}`}
+          getItemKey={(r) => `${r.id}-${r.handled}-${r.answer?.status ?? ''}`}
+          animation="pop"
+          theme="light"
+          frame={false}
+          width="100%"
+          maxHeight="none"
+          showGradients={false}
+          gap={12}
+          accentColor="var(--accent)"
+          renderItem={(r) => <ReplyCard reply={r} onChange={reload} />}
+        />
+      )}
+    </section>
+  );
+
+  if (embedded) return panel;
+
   return (
     <div className="page">
       <PageHeader
@@ -135,43 +179,7 @@ export function RepliesPage() {
           </button>
         }
       />
-      <section className="panel">
-        <fieldset className="segmented" aria-label="Which replies">
-          {(['needs', 'all'] as const).map((f) => (
-            <label key={f} className={filter === f ? 'active' : ''}>
-              <input type="radio" name="reply-filter" checked={filter === f} onChange={() => setFilter(f)} />
-              {f === 'needs' ? `Needs you (${all.filter((r) => r.needsAttention).length})` : `All (${all.length})`}
-            </label>
-          ))}
-        </fieldset>
-        {replies.error ? (
-          <LoadError message={replies.error} onRetry={replies.reload} />
-        ) : replies.loading && !replies.data ? (
-          <Skeleton rows={4} height={64} />
-        ) : shown.length === 0 ? (
-          <EmptyState icon={<IconMail size={22} />} title={filter === 'needs' ? 'Nothing waiting on you' : 'No replies yet'}>
-            Replies to your emails show up here a few minutes after they reach your mailbox. Bounces and
-            out-of-office messages are handled for you.
-          </EmptyState>
-        ) : (
-          <AnimatedList
-            items={shown}
-            interactiveRows
-            listClassName="reply-list"
-            itemClassName={(r) => `reply-card${r.needsAttention ? ' needs-you' : ''}`}
-            getItemKey={(r) => `${r.id}-${r.handled}-${r.answer?.status ?? ''}`}
-            animation="pop"
-            theme="dark"
-            frame={false}
-            width="100%"
-            maxHeight="none"
-            showGradients={false}
-            gap={12}
-            accentColor="var(--accent)"
-            renderItem={(r) => <ReplyCard reply={r} onChange={reload} />}
-          />
-        )}
-      </section>
+      {panel}
     </div>
   );
 }

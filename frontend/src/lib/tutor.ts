@@ -57,14 +57,14 @@ export const TOUR_STEPS: TourStep[] = [
   },
   {
     key: 'approvals',
-    title: 'Approvals: you have the final word',
-    body: 'Every drafted email waits in Approvals — read it, edit it, then Approve & send. Approved mail is queued and sent gradually inside your sending window, never as one blast. Reject anything you dislike; the next cycle writes a better one.',
-    showMe: { page: 'approvals' },
+    title: 'To Do: you have the final word',
+    body: 'Every drafted email, prospect reply, and manual follow-up task waits in To Do — read it, edit it, then Approve & send. Approved mail is queued and sent gradually inside your sending window, never as one blast. Reject anything you dislike; the next search writes a better one.',
+    showMe: { page: 'todo', sub: 'approvals' },
   },
   {
     key: 'autopilot',
-    title: 'Flip on Autopilot',
-    body: 'Autopilot runs the whole loop on a schedule — discover, vet, draft — while you do other things. Turn it on under Schedule & reports, where the daily report email lands at 20:00. Until then, every run starts with your click.',
+    title: 'How often to search',
+    body: 'Automatic searches run the whole loop on a schedule — discover, vet, draft — while you do other things. Set it under Settings → How often to search, where the daily report email lands at 20:00. Until then, every search starts when you click Find new customers.',
     showMe: { page: 'settings', sub: 'schedule' },
   },
 ];

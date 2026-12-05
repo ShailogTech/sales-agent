@@ -1,4 +1,4 @@
-import { useWorkspaceStatus } from '../lib/status';
+import { leadFetchBlock, searchCooldownOf, useWorkspaceStatus, waitWords } from '../lib/status';
 import type { RunFrequency } from '../lib/types';
 
 export const FREQUENCY_LABEL: Record<RunFrequency, string> = {
@@ -10,7 +10,7 @@ export const FREQUENCY_LABEL: Record<RunFrequency, string> = {
 
 type Tone = 'success' | 'accent' | 'warn' | 'gray' | 'danger';
 
-/** One honest sentence about the robot: running now / on / paused / offline. */
+/** One honest sentence about the robot: running now / on / paused / off / offline. */
 export function useAutopilotSummary(demo = false): { tone: Tone; label: string; detail: string; pulse: boolean } {
   const { pipeline, error } = useWorkspaceStatus();
   if (demo) return { tone: 'gray', label: 'Demo data', detail: 'Offline demo: nothing here is real.', pulse: false };
@@ -18,19 +18,32 @@ export function useAutopilotSummary(demo = false): { tone: Tone; label: string; 
   if (!pipeline) return { tone: 'gray', label: 'Checking…', detail: '', pulse: false };
   if (pipeline.cycleRunning)
     return { tone: 'accent', label: 'Searching now', detail: 'Finding and researching new companies.', pulse: true };
+  // the setup has no proper data yet: nothing can fetch leads, not even autopilot
+  const gate = leadFetchBlock(pipeline);
+  if (gate) return { tone: 'warn', label: 'Lead finding off', detail: gate.message, pulse: false };
+  // the last search found nothing: every search engine was rate-limiting us
+  // and they are still resting — say so, and roughly for how long
+  const cooldown = searchCooldownOf(pipeline);
+  if (cooldown)
+    return {
+      tone: 'warn',
+      label: 'Search paused',
+      detail: `The search engines are rate-limiting us. We can try again ${waitWords(cooldown.inMinutes)}.`,
+      pulse: false,
+    };
   if (!pipeline.autopilot)
-    return { tone: 'gray', label: 'Autopilot paused', detail: 'Searches only run when you start one.', pulse: false };
+    return { tone: 'gray', label: 'Manual search', detail: 'Searches only run when you click Find new customers.', pulse: false };
   if (!pipeline.workerOnline)
     return {
       tone: 'warn',
-      label: 'Autopilot on',
+      label: 'Auto-search on',
       detail: 'The background scheduler is not running, so automatic searches are on hold.',
       pulse: false,
     };
   const next = pipeline.nextRunInMinutes;
   return {
     tone: 'success',
-    label: 'Autopilot on',
+    label: 'Auto-search on',
     detail: `Searches ${FREQUENCY_LABEL[pipeline.frequency]}${next != null ? ` · next in ${next} min` : ' · starting soon'}`,
     pulse: true,
   };

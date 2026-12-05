@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { toast } from '../../components/feedback';
 import { Field, Toggle } from '../../components/ui';
+import { QRCodeSVG } from 'qrcode.react';
 import { getWhatsAppQr, getWhatsAppStatus, putSettings, testWhatsApp } from '../../lib/api';
+import { fmtDateTime } from '../../lib/format';
 import type { SettingsState, WhatsAppConfig, WhatsAppStatus } from '../../lib/types';
 import { SaveBar, useSectionForm } from './useSectionForm';
 
@@ -17,6 +19,16 @@ export function WhatsAppSection({ settings, onSaved }: { settings: SettingsState
   const [qr, setQr] = useState('');
   const [checking, setChecking] = useState(false);
   const [testTo, setTestTo] = useState('');
+
+  // live connection state: check on open, then every 30 s (no button needed
+  // to discover a link — the identity panel below is always current)
+  useEffect(() => {
+    let alive = true;
+    const tick = () => { void getWhatsAppStatus().then((st) => { if (alive) setStatus(st); }).catch(() => undefined); };
+    tick();
+    const id = window.setInterval(tick, 30_000);
+    return () => { alive = false; window.clearInterval(id); };
+  }, []);
 
   const check = async () => {
     if (form.dirty && !(await form.save())) return;
@@ -93,18 +105,42 @@ export function WhatsAppSection({ settings, onSaved }: { settings: SettingsState
           {checking ? 'Checking…' : 'Check connection / show QR code'}
         </button>
       </div>
-      {status && (
-        <p>
-          {!status.reachable
-            ? `Helper not reachable. ${status.error}`
-            : status.connected
-              ? `Connected. Sent today: ${status.sentToday} of ${status.dailyCap}.`
-              : 'Not logged in yet — scan the QR code below.'}
-        </p>
+      {status && !status.reachable && (
+        <p role="alert">Helper not reachable. {status.error}</p>
+      )}
+      {status?.connected && (
+        /* the connection identity — WHO is linked, live-refreshed every 30 s */
+        <div className="wa-connected" role="status">
+          <span className="status-dot dot-success dot-pulse" aria-hidden />
+          <div>
+            <strong>WhatsApp connected</strong>
+            {status.pushName && <span> — {status.pushName}</span>}
+            {status.phone && (
+              <small className="muted">
+                {' +'}
+                {status.phone}
+                {status.connectedAt &&
+                  ` · linked ${fmtDateTime(status.connectedAt)}`}
+                {` · sent today: ${status.sentToday} of ${status.dailyCap}`}
+              </small>
+            )}
+          </div>
+        </div>
+      )}
+      {status?.reachable && !status.connected && (
+        <p>Not logged in yet — scan the QR code below.</p>
       )}
       {qr && (
         <div>
-          <img className="wa-qr" src={qr} alt="WhatsApp login QR code" />
+          {/* open-wa 5 hands us the wa.me deep-link STRING, not a PNG — render
+              it as a real QR; older data-URL payloads still work via <img> */}
+          {qr.startsWith('data:') ? (
+            <img className="wa-qr" src={qr} alt="WhatsApp login QR code" />
+          ) : (
+            <div className="wa-qr tfa-qr-box" style={{ background: '#fff', padding: 12, width: 208 }}>
+              <QRCodeSVG value={qr} size={184} level="M" marginSize={0} />
+            </div>
+          )}
           <small className="muted">
             On the phone: WhatsApp → Settings → Linked devices → Link a device, then scan this code.
           </small>

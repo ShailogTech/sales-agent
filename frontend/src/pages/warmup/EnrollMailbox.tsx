@@ -76,7 +76,7 @@ export function EnrollMailbox({
           itemClassName="warmup-enroll-row"
           getItemKey={(mb) => mb.id}
           animation="pop"
-          theme="dark"
+          theme="light"
           frame={false}
           width="100%"
           maxHeight={340}

@@ -134,6 +134,10 @@ services:
       WARMUP_JWT_SECRET: ${WARMUP_JWT_SECRET}
       # server-to-server enroll/warmup calls target the FastAPI service directly
       WARMUP_API_URL: http://fastapi:8001
+      # shared throttle/cooldown cache (db 1 — FastAPI owns db 0)
+      REDIS_URL: redis://redis:6379/1
+      # local LLM runtime (AI provider 'Ollama')
+      OLLAMA_BASE_URL: http://ollama:11434/v1
       SEED_DEMO: ${SEED_DEMO:-0}
       ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
@@ -141,6 +145,11 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - default
+      - openwa-network
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health/', timeout=5)"]
       interval: 30s
@@ -157,6 +166,8 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER:-warmpulse}:${POSTGRES_PASSWORD:-warmpulse}@db:5432/agent
       WARMUP_JWT_SECRET: ${WARMUP_JWT_SECRET}
       WARMUP_API_URL: http://fastapi:8001
+      REDIS_URL: redis://redis:6379/1
+      OLLAMA_BASE_URL: http://ollama:11434/v1
       SEED_DEMO: ${SEED_DEMO:-0}
       ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
@@ -164,8 +175,13 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      redis:
+        condition: service_healthy
       django:
         condition: service_healthy
+    networks:
+      - default
+      - openwa-network
 
   # --- Agent frontend SPA (prerendered build served by nginx) -----------------
   frontend:
@@ -174,6 +190,12 @@ services:
       dockerfile: deploy/Dockerfile
       args:
         VITE_PUBLIC_SITE_URL: ${VITE_PUBLIC_SITE_URL:-https://warmpulse.tech}
+        VITE_FIREBASE_API_KEY: ${VITE_FIREBASE_API_KEY:-}
+        VITE_FIREBASE_AUTH_DOMAIN: ${VITE_FIREBASE_AUTH_DOMAIN:-}
+        VITE_FIREBASE_PROJECT_ID: ${VITE_FIREBASE_PROJECT_ID:-}
+        VITE_FIREBASE_STORAGE_BUCKET: ${VITE_FIREBASE_STORAGE_BUCKET:-}
+        VITE_FIREBASE_SENDER_ID: ${VITE_FIREBASE_SENDER_ID:-}
+        VITE_FIREBASE_APP_ID: ${VITE_FIREBASE_APP_ID:-}
     restart: unless-stopped
     depends_on:
       django:
@@ -209,6 +231,34 @@ services:
       retries: 3
       start_period: 5s
 
+  # --- Local open-source LLM runtime (no online providers, no API keys) ----
+  ollama:
+    image: ollama/ollama:latest
+    container_name: warmpulse-ollama
+    restart: unless-stopped
+    environment:
+      # NEVER unload the model (-1) — the model stays in RAM so every
+      # AI call is instant (no cold-start 404s on a 2-core box)
+      OLLAMA_KEEP_ALIVE: "-1"
+      # The runner's memory creeps up the whole time it stays loaded: 2.1 GB
+      # fresh, 3.3 GB after a day, 5.6 GB when this 8 GB box began to thrash
+      # (2026-11-23: load 60, swap full, every AI call timing out). Fewer
+      # malloc arenas slows that growth; the ceiling below bounds it.
+      MALLOC_ARENA_MAX: "2"
+    # Hard ceiling. Beyond it the kernel stops the runner (only the runner)
+    # and Ollama loads it again on the next request, instead of the whole
+    # server starving. ops/ollama-watchdog.sh recycles it earlier, when idle.
+    mem_limit: 4g
+    memswap_limit: 4g
+    volumes:
+      - warmpulse_ollama_models:/root/.ollama
+
+networks:
+  openwa-network:
+    name: openwa-network
+    external: true   # created by the OpenWA gateway stack (/opt/OpenWA)
+
 volumes:
   warmpulse_pg_data:
   warmpulse_redis_data:
+  warmpulse_ollama_models:

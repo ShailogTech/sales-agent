@@ -50,7 +50,11 @@ class WhatsAppBase(TenantTestCase):
         AppSettings.load()
         AppSettings.objects.update(whatsapp_enabled=True, whatsapp_secret='s3cret',
                                    whatsapp_sidecar_url='http://sidecar:8002')
-        p = mock.patch('core.whatsapp.requests.request', return_value=ok_response())
+        def route(method, url, **kw):
+            if url.endswith('/api/sessions'):
+                return ok_response([{'id': 'sid-1', 'name': 'sales', 'status': 'ready'}])
+            return ok_response()
+        p = mock.patch('core.whatsapp.requests.request', side_effect=route)
         self.req = p.start()
         self.addCleanup(p.stop)
         self.lead = Lead.objects.create(company='Acme', contact_phone='98765 43210', country='India')
@@ -76,13 +80,14 @@ class ApprovalAndSendTests(WhatsAppBase):
         self.assertEqual(m.status, W.DRAFT)
         self.req.assert_not_called()
 
-    def test_approve_then_send_with_secret(self):
+    def test_approve_then_send_with_key(self):
         m = self.approve_and_drain(self.msg())
         self.assertEqual(m.status, W.SENT)
         _method, url = self.req.call_args.args
-        self.assertEqual(url, 'http://sidecar:8002/send')
-        self.assertEqual(self.req.call_args.kwargs['headers'][whatsapp.SECRET_HEADER], 's3cret')
-        self.assertEqual(self.req.call_args.kwargs['json'], {'to': '+919876543210', 'text': 'Hi'})
+        self.assertTrue(url.endswith('/messages/send-text'))  # routed via the session UUID
+        self.assertEqual(self.req.call_args.kwargs['headers'][whatsapp.API_KEY_HEADER], 's3cret')
+        self.assertEqual(self.req.call_args.kwargs['json'],
+                         {'chatId': '919876543210@c.us', 'text': 'Hi'})
 
     def test_step_needs_approval_even_with_auto_approve(self):
         AppSettings.objects.update(followups_auto_approve=True)
@@ -185,10 +190,47 @@ class FallbackAndApiTests(WhatsAppBase):
         self.assertEqual(AppSettings.load().whatsapp_daily_cap, 5)
 
     def test_status_and_qr(self):
-        self.req.return_value = ok_response({'state': 'CONNECTED', 'connected': True, 'qr': 'data:x'})
+        # OpenWA: GET /sessions lists (find our name → UUID); detail + qr by UUID
+        def route(method, url, **kw):
+            if url.endswith('/api/sessions'):
+                return ok_response([{'id': 'sid-1', 'name': 'sales', 'status': 'ready'}])
+            if url.endswith('/qr'):
+                return ok_response({'qrCode': 'data:image/png;base64,xxx', 'status': 'qr_ready'})
+            return ok_response({'id': 'sid-1', 'name': 'sales', 'status': 'ready'})
+        self.req.side_effect = route
         c = self.api()
         self.assertTrue(c.get('/api/whatsapp/status/').json()['connected'])
-        self.assertEqual(c.get('/api/whatsapp/qr/').json()['qr'], 'data:x')
+        self.assertEqual(c.get('/api/whatsapp/qr/').json()['qr'], 'data:image/png;base64,xxx')
+
+    def test_missing_session_autocreates(self):
+        # empty session list → created + started via the resolved UUID
+        calls = []
+        created = {}
+
+        def route(method, url, **kw):
+            calls.append(url)
+            r = mock.MagicMock(status_code=200)
+            if url.endswith('/api/sessions') and method == 'GET':
+                r.json.return_value = [{'id': 'new-1', 'name': 'sales', 'status': 'initializing'}] if created else []
+            elif url.endswith('/api/sessions') and method == 'POST':
+                created['yes'] = True
+                r.status_code = 201
+            elif '/start' in url and method == 'POST':
+                r.status_code = 200
+            elif url.endswith('/qr'):
+                r.json.return_value = {'qrCode': 'data:q', 'status': 'qr_ready'}
+            else:
+                r.json.return_value = {'id': 'new-1', 'name': 'sales', 'status': 'initializing'}
+            return r
+        self.req.side_effect = route
+        st = whatsapp.sidecar_status()
+        self.assertTrue(st['reachable'])
+        self.assertFalse(st['connected'])
+        self.assertIn('initializing', st['state'])
+        q = whatsapp.sidecar_qr()
+        self.assertEqual(q['qr'], 'data:q')
+        self.assertTrue(any(u.endswith('/api/sessions') and calls.count(u) > 1 for u in calls))  # re-listed
+        self.assertTrue(any('/start' in u for u in calls))             # started
 
     def test_tenant_isolation(self):
         self.msg()

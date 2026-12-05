@@ -14,14 +14,28 @@ from django.contrib.auth.models import AbstractUser
 import os
 
 from django.db import models
+from django.db.models.functions import Lower, Trim
 
+from . import identity
 from .tenancy import TenantOwned, current_workspace
+
+
+class WorkspaceQuerySet(models.QuerySet):
+    def update(self, **fields):
+        # a company's key must never disagree with its name: a name changed
+        # this way (not through save()) brings its key along
+        if 'name' in fields and 'name_key' not in fields:
+            fields['name_key'] = identity.company_key(fields['name'])
+        return super().update(**fields)
 
 
 class Workspace(models.Model):
     """One company (tenant). Every tenant-owned row belongs to exactly one."""
 
     name = models.CharField(max_length=200)
+    # the name as it is compared (core.identity.company_key): trimmed, inner
+    # spaces collapsed, case-folded — one company per name, stopped ones included
+    name_key = models.CharField(max_length=200, blank=True, editable=False)
     slug = models.SlugField(max_length=60, unique=True)
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -31,11 +45,28 @@ class Workspace(models.Model):
     signup_referrer = models.CharField(max_length=200, blank=True)
     country = models.CharField(max_length=2, blank=True)
     billing_email = models.EmailField(blank=True)
+    # set when a deletion stopped this workspace (core.accounts): it is then
+    # managed from the console's Users page, not Tenants, and is removed for
+    # good once none of its accounts can be brought back
+    deleted_at = models.DateTimeField(null=True, blank=True)
 
-    objects = models.Manager()
     # same name as the tenant models' unscoped manager, so callers can grep
     # one idiom for "deliberately not tenant-scoped"
-    all_tenants = models.Manager()
+    objects = WorkspaceQuerySet.as_manager()
+    all_tenants = WorkspaceQuerySet.as_manager()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['name_key'], condition=~models.Q(name_key=''),
+                                    name='uniq_workspace_name_key'),
+        ]
+
+    def save(self, *args, **kwargs):
+        self.name_key = identity.company_key(self.name)
+        fields = kwargs.get('update_fields')
+        if fields is not None and 'name' in fields and 'name_key' not in fields:
+            kwargs['update_fields'] = [*fields, 'name_key']
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return self.name
@@ -49,22 +80,67 @@ class User(AbstractUser):
         ADMIN = 'admin', 'Admin'
         MEMBER = 'member', 'Member'
 
+    class Formats(models.TextChoices):
+        INDIA = 'IN', 'India'
+        US = 'US', 'United States'
+        UK = 'GB', 'UK'
+        DEVICE = 'device', 'Match my device'
+
+    class Clocks(models.TextChoices):
+        H12 = '12h', '12-hour'
+        H24 = '24h', '24-hour'
+
+    class Meta(AbstractUser.Meta):
+        constraints = [
+            # one account per e-mail address, whatever its case or the spaces
+            # around it; no address is no clash (core.identity, migration 0051)
+            models.UniqueConstraint(Lower(Trim('email')), condition=~models.Q(email=''),
+                                    name='uniq_user_email_ci'),
+            # 'Admin' and 'admin' are one username (the field's own rule only
+            # tells exact copies apart)
+            models.UniqueConstraint(Lower('username'), name='uniq_user_username_ci'),
+        ]
+
     role = models.CharField(max_length=10, choices=Roles.choices, default=Roles.MEMBER)
     email_verified_at = models.DateTimeField(null=True, blank=True)
     # platform-admin TOTP secret (base32); never serialized
     totp_secret = models.CharField(max_length=64, blank=True)
     # secret issued by 2fa/setup, promoted to totp_secret by 2fa/confirm
     totp_pending = models.CharField(max_length=64, blank=True)
+    # primary-authenticator security trail: where it was (re-)enrolled from
+    # and the IP its code was last accepted from (devices carry their own)
+    totp_added_at = models.DateTimeField(null=True, blank=True)
+    totp_added_ip = models.CharField(max_length=45, blank=True)
+    totp_added_user_agent = models.CharField(max_length=300, blank=True)
+    totp_last_used_ip = models.CharField(max_length=45, blank=True)
     # per-user chat onboarding state (core.onboarding): {started, done, step,
     # answers{...}} — every NEW login gets the setup wizard; empty = fresh user
     onboarding = models.JSONField(default=dict, blank=True)
     # chat action awaiting an explicit "yes" (core.actions): {spec, summary, expires}
     pending_action = models.JSONField(default=dict, blank=True)
+    # the Assistant's memory of the conversation (core.convo): {summary, through}
+    # — a short note about every message up to id `through`; later ones are
+    # sent word for word while they fit the model's memory window
+    chat_memory = models.JSONField(default=dict, blank=True)
+    # a deleted account (core.accounts): kept for 30 days so it can be brought
+    # back, then removed for good. is_active is False from the deletion on.
+    deleted_at = models.DateTimeField(null=True, blank=True)
+    # the platform admin who deleted it — the one the warmup copy is removed
+    # for; null again once that admin is gone
+    deleted_by = models.ForeignKey('self', null=True, blank=True, on_delete=models.SET_NULL,
+                                   related_name='+')
+    # how this person reads dates, numbers and times ON SCREEN (the app's
+    # lib/format.ts reads them). Documents are always Indian (core.formatting).
+    format = models.CharField(max_length=8, choices=Formats.choices, default=Formats.INDIA)
+    clock = models.CharField(max_length=4, choices=Clocks.choices, default=Clocks.H12)
     # null only for platform operators (superusers: Django admin / manage.py)
     workspace = models.ForeignKey(Workspace, null=True, blank=True,
                                   on_delete=models.CASCADE, related_name='users')
 
     def save(self, *args, **kwargs):
+        # the one form an e-mail address is stored in (core.identity): every
+        # maker of an account comes through here, the Django admin included
+        self.email = identity.normalize_email(self.email)
         # A new tenant user inherits the active workspace (tests, create_workspace).
         if self.workspace_id is None and not self.is_superuser:
             ws = current_workspace()
@@ -101,6 +177,18 @@ class HealthBeat(models.Model):
 
     def __str__(self):
         return f'{self.name} @ {self.updated_at:%H:%M:%S}'
+
+
+class ReportRound(models.Model):
+    """One row per IST day on which the 20:00 daily-report round went out
+    (core.reports). The report loop reads it when it starts: a worker that was
+    down at 20:00 and came back later sends that round at once — once."""
+
+    day = models.DateField(unique=True)
+    sent_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f'report round {self.day}'
 
 
 class Lead(TenantOwned, Timestamped):
@@ -227,6 +315,10 @@ class Mailbox(TenantOwned, Timestamped):
     # attempt, blank once an enrollment succeeds — it never blocks a save
     warmup_enrolled = models.BooleanField(default=True)
     warmup_enroll_error = models.TextField(blank=True, default='')
+    # platform-owned mailbox (WarmPulse's own @warmpulse.tech mail): visible
+    # ONLY in the superadmin console — workspace webmail/settings/outbox
+    # queries all exclude it, so it never leaks into a tenant account
+    is_platform = models.BooleanField(default=False)
 
     class Meta(TenantOwned.Meta):
         ordering = ['id']
@@ -493,7 +585,7 @@ class AppSettings(TenantOwned, Timestamped):
     # every WhatsApp message needs a human approval, always
     whatsapp_enabled = models.BooleanField(default=False)
     whatsapp_sidecar_url = models.CharField(max_length=300, blank=True,
-                                            default='http://whatsapp-sidecar:8002')
+                                            default='http://openwa:2785')
     whatsapp_secret = models.CharField(max_length=300, blank=True)
     whatsapp_daily_cap = models.PositiveSmallIntegerField(default=20)
 
@@ -505,9 +597,12 @@ class AppSettings(TenantOwned, Timestamped):
     # Lead targeting — comma-separated country names; empty = worldwide sweep
     target_countries = models.TextField(blank=True)
 
-    # Lead targeting — comma-separated BUYER industries; empty = the ICP engine
-    # (core.icp) auto-picks businesses that buy what we sell.  Peer/agency
-    # terms are always dropped so competitors can't be re-introduced here.
+    # Lead targeting — comma-separated BUYER industries = who to find.  Only
+    # this list is ever searched: empty means nobody to look for, and lead
+    # finding stays off until it is filled (core.lead_gate) — the Assistant
+    # can work it out from what the seller does (business_profile.plan_targeting),
+    # nothing guesses it at fetch time.  Peer/agency terms are always dropped
+    # in buyer mode so competitors can't be re-introduced here.
     target_industries = models.TextField(blank=True)
 
     # Lead targeting — comma-separated cities/towns/districts (e.g.
@@ -530,9 +625,20 @@ class AppSettings(TenantOwned, Timestamped):
     # falls back to superuser/staff emails when blank)
     report_email = models.CharField(max_length=300, blank=True)
 
-    # Frequent Runs
-    runs_enabled = models.BooleanField(default=True)
+    # Admin console secret slug — a random 6-digit number; visiting
+    # warmpulse.tech/<slug> auto-navigates to #/platform. A wrong 6-digit
+    # hit triggers an email alert to the report_email (throttled 1/5min).
+    admin_slug = models.CharField(max_length=6, blank=True, db_index=True)
+
+    # Frequent Runs — OFF until the first-login setup wizard completes
+    # (onboarding flips it on); a brand-new workspace must never start
+    # scraping leads before its owner has configured anything
+    runs_enabled = models.BooleanField(default=False)
     run_frequency = models.CharField(max_length=10, choices=Frequencies.choices, default=Frequencies.EVERY_1H)
+    # OUR SHIPPED WORK — the credibility block for agency-mode outreach.
+    # PER-WORKSPACE on purpose: one tenant's portfolio must never leak into
+    # another tenant's drafts (blank = the prompt omits the block entirely)
+    shipped_work = models.TextField(blank=True, default='')
     # Single-cycle run lock (core.runlock) — set while a cycle runs anywhere
     # (API, chat or worker); a value older than runlock.STALE_AFTER is a crash
     pipeline_running_since = models.DateTimeField(null=True, blank=True)
@@ -558,7 +664,9 @@ class AppSettings(TenantOwned, Timestamped):
     @classmethod
     def load(cls):
         ws = current_workspace()
-        obj, _ = cls.objects.get_or_create(workspace=ws)
+        from .ai import default_ai_provider   # core.ai imports these models: keep it lazy
+        obj, _ = cls.objects.get_or_create(workspace=ws,
+                                           defaults={'ai_provider': default_ai_provider()})
         obj._absorb_env_secrets()
         return obj
 
@@ -819,12 +927,38 @@ class WhatsAppMessage(TenantOwned, Timestamped):
 
 
 class PlatformSession(models.Model):
-    """TOTP state of one auth token (platform admins only).  Deleted with the
-    token (logout / expiry / password change) so a new login must re-verify."""
+    """Second-check state of one auth token (platform admins only).  Deleted
+    with the token (logout / expiry / password change) so a new login must
+    pass it again.  It only matters for an admin who has two-factor: one
+    without it has passed with the password (core.authz.otp_satisfied)."""
 
     token = models.OneToOneField('authtoken.Token', on_delete=models.CASCADE, related_name='platform_session')
     otp_verified_at = models.DateTimeField(null=True, blank=True)
     last_otp_step = models.BigIntegerField(default=0)
+
+
+class ImpersonationTicket(models.Model):
+    """"Enter as user": a platform admin inside a customer's workspace.
+
+    The ticket (random, stored ONLY as its SHA-256) is the credential of one
+    browser tab. It starts exactly once, within 10 minutes of being issued,
+    and lasts 60 minutes once started (core.impersonation). `ended_at` is set
+    by the tab's Exit button or its "Sign out". It is never a normal token."""
+
+    key_hash = models.CharField(max_length=64, unique=True)
+    admin = models.ForeignKey(User, on_delete=models.CASCADE, related_name='impersonations_issued')
+    target = models.ForeignKey(User, on_delete=models.CASCADE, related_name='impersonations_received')
+    workspace = models.ForeignKey(Workspace, on_delete=models.CASCADE)
+    reason = models.CharField(max_length=500)
+    admin_ip = models.GenericIPAddressField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    started_at = models.DateTimeField(null=True, blank=True)
+    ends_at = models.DateTimeField(null=True, blank=True)
+    ended_at = models.DateTimeField(null=True, blank=True)
+    last_used_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-created_at']
 
 
 class LoginAttempt(models.Model):
@@ -834,3 +968,13 @@ class LoginAttempt(models.Model):
     key = models.CharField(max_length=64, unique=True)
     count = models.PositiveIntegerField(default=0)
     window_start = models.DateTimeField()
+
+
+class SlugAttempt(models.Model):
+    """Log of wrong admin-slug hits — summarized in the weekly report email."""
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    slug = models.CharField(max_length=10)
+    ip = models.CharField(max_length=45, blank=True)
+
+    class Meta:
+        ordering = ['-created_at']

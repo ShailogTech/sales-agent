@@ -14,8 +14,12 @@ import {
   MOCK_TEMPLATES,
   mockResponderReply,
 } from './mockData';
+import { toast } from '../components/feedback';
+import { setPreferences } from './format';
+import type { Preferences } from './format';
 import { attempt, downloadFile, inDemo, post, put, request } from './transport';
 import type { Result } from './transport';
+import type { TwoFactorStatus } from './platform';
 import type {
   AgentConfig,
   AgentKey,
@@ -55,7 +59,15 @@ export interface CurrentUser {
 
 export async function getCurrentUser(): Promise<CurrentUser> {
   if (await inDemo()) return { name: 'Demo', role: 'owner', workspace: { name: 'Demo Co', slug: 'demo' } };
-  const me = await request<{ username: string; role: string; workspace?: { name: string; slug: string } | null }>('/auth/me/');
+  const me = await request<{
+    username: string;
+    role: string;
+    workspace?: { name: string; slug: string } | null;
+    preferences?: Partial<Preferences>;
+  }>('/auth/me/');
+  // the profile is read before the first screen draws: dates and numbers on
+  // it already follow this person's choice
+  setPreferences(me.preferences);
   return { name: me.username, role: me.role, workspace: me.workspace ?? null };
 }
 
@@ -65,6 +77,42 @@ export async function changePassword(current: string, next: string, confirm: str
     request('/auth/password/', post({ currentPassword: current, newPassword: next, confirmPassword: confirm })),
   );
 }
+
+export interface UserTotpSetup {
+  secret: string;
+  otpauth_uri?: string;
+  otpauth_url?: string;
+  provisioning_uri?: string;
+}
+
+export async function getUser2faStatus(): Promise<TwoFactorStatus> {
+  if (await inDemo()) {
+    return { enabled: false, enrolled_at: null, enrolled_ip: '', enrolled_device: '', last_used_ip: '' };
+  }
+  return request<TwoFactorStatus>('/auth/2fa/status/');
+}
+
+export const setupUser2fa = async () =>
+  (await inDemo()) ? demoFail<UserTotpSetup>() : attempt(() => request<UserTotpSetup>('/auth/2fa/setup/', post()));
+
+export const confirmUser2fa = async (code: string) =>
+  (await inDemo()) ? demoFail<unknown>() : attempt(() => request<unknown>('/auth/2fa/confirm/', post({ code })));
+
+export const verifyUser2fa = async (code: string) =>
+  (await inDemo()) ? demoFail<unknown>() : attempt(() => request<unknown>('/auth/2fa/verify/', post({ code })));
+
+export const disableUser2fa = async (code: string) =>
+  (await inDemo()) ? demoFail<unknown>() : attempt(() => request<unknown>('/auth/2fa/disable/', post({ code })));
+
+export const rotateUser2faStart = async (code: string) =>
+  (await inDemo())
+    ? demoFail<UserTotpSetup>()
+    : attempt(() => request<UserTotpSetup>('/auth/2fa/rotate/', post({ code })));
+
+export const rotateUser2faConfirm = async (code: string) =>
+  (await inDemo())
+    ? demoFail<unknown>()
+    : attempt(() => request<unknown>('/auth/2fa/rotate/confirm/', post({ code })));
 
 /* ---------------- workspace status ---------------- */
 
@@ -76,6 +124,8 @@ const DEMO_STATUS: PipelineStatus = {
   cycleStartedAt: null,
   workerOnline: false,
   nextRunInMinutes: 42,
+  leadFetch: { ready: true, missing: [], message: '' },
+  searchCooldown: null,
   lastRun: null,
 };
 
@@ -306,10 +356,16 @@ export async function getSettings(): Promise<SettingsState> {
   return request<SettingsState>('/settings/');
 }
 
-/** Partial save — send only the sections that changed. */
+/** Partial save — send only the sections that changed. When the save took the
+ *  proper data away while autopilot was on, the server switched it off and
+ *  says so in `notice`: the person is told here, once, whoever saved. */
 export async function putSettings(patch: Partial<SettingsState>): Promise<Result<SettingsState>> {
   if (await inDemo()) return demoFail();
-  return attempt(() => request<SettingsState>('/settings/', put(patch)));
+  return attempt(async () => {
+    const { notice, ...data } = await request<SettingsState & { notice?: string }>('/settings/', put(patch));
+    if (notice) toast.warn(notice); // "worked, but not fully": saved, autopilot went off
+    return data;
+  });
 }
 
 export interface SmtpConnectResult {
@@ -344,9 +400,13 @@ export async function createProfile(
   return attempt(() => request<SearchProfile>('/profiles/', post(profile)));
 }
 
-export async function activateProfile(id: number): Promise<Result<{ settings: SettingsState }>> {
+/** `notice` is present when the switch took the proper data away while
+ *  autopilot was on: the server switched it off and says so. */
+export async function activateProfile(id: number): Promise<Result<{ settings: SettingsState; notice?: string }>> {
   if (await inDemo()) return demoFail();
-  return attempt(() => request<{ settings: SettingsState }>(`/profiles/${id}/activate/`, post()));
+  return attempt(() =>
+    request<{ settings: SettingsState; notice?: string }>(`/profiles/${id}/activate/`, post()),
+  );
 }
 
 export async function getTemplates(): Promise<EmailTemplate[]> {
@@ -408,6 +468,11 @@ export interface ChatTurn {
   pendingAction: string | null;
 }
 
+/** A website address on its own ("acme.com") — in the setup wizard the
+ *  assistant reads it with the AI, which takes a minute or more. */
+export const isBareDomain = (text: string): boolean =>
+  /^(?:https?:\/\/)?(?:www\.)?[a-z0-9][a-z0-9-]*\.[a-z]{2,}(?:\.[a-z]{2,})?\/?$/i.test(text.trim());
+
 export async function sendChatMessage(text: string): Promise<Result<ChatTurn>> {
   if (await inDemo()) {
     const reply: ChatMessage = {
@@ -419,11 +484,12 @@ export async function sendChatMessage(text: string): Promise<Result<ChatTurn>> {
     return { ok: true, data: { reply, onboarding: null, pendingAction: null } };
   }
   return attempt(async () => {
-    // actions (sending approved emails, reports) can take a while
+    // actions (sending approved emails, reports) can take a while; a pasted
+    // website is read by the AI, which takes longer still
     const r = await request<{ reply: ChatMessage; onboarding?: OnboardingState; pendingAction?: string | null }>(
       '/chat/',
       post({ text }),
-      90_000,
+      isBareDomain(text) ? 240_000 : 120_000,
     );
     return { reply: r.reply, onboarding: r.onboarding ?? null, pendingAction: r.pendingAction ?? null };
   });

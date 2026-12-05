@@ -3,7 +3,7 @@
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
-from . import company_scrape, signup, unsubscribe, views, views_sequences as vs
+from . import company_infer, company_scrape, google_auth, signup, unsubscribe, views, views_sequences as vs
 
 router = DefaultRouter()
 router.register('leads', views.LeadViewSet, basename='lead')
@@ -22,11 +22,29 @@ urlpatterns = [
     path('auth/verify_email/', signup.verify_email, name='verify-email'),
     path('auth/resend_verification/', signup.resend_verification, name='resend-verification'),
     path('auth/login/', views.login, name='login'),
+    # platform-admin door — staff-only mirror of /auth/login/ (slug console)
+    path('auth/admin-login/', views.admin_login, name='admin-login'),
     path('auth/me/', views.me, name='me'),
+    path('auth/preferences/', views.preferences, name='preferences'),
     path('auth/logout/', views.logout, name='logout'),
+    # "Enter as user": the new tab starts its ticket here and ends it here
+    path('auth/impersonate/start/', views.impersonate_start, name='impersonate-start'),
+    path('auth/impersonate/end/', views.impersonate_end, name='impersonate-end'),
     path('auth/password/', views.change_password, name='change-password'),
+    # Settings → Account: change the signed-in user's username
+    path('auth/change-username/', views.change_username, name='change-username'),
+    # workspace-level 2FA (Settings → Two-factor + sign-in OTP)
+    path('auth/2fa/status/', views.user_2fa_status, name='user-2fa-status'),
+    path('auth/2fa/setup/', views.user_2fa_setup, name='user-2fa-setup'),
+    path('auth/2fa/confirm/', views.user_2fa_confirm, name='user-2fa-confirm'),
+    path('auth/2fa/verify/', views.user_2fa_verify, name='user-2fa-verify'),
+    path('auth/2fa/disable/', views.user_2fa_disable, name='user-2fa-disable'),
+    path('auth/2fa/rotate/', views.user_2fa_rotate, name='user-2fa-rotate'),
+    path('auth/2fa/rotate/confirm/', views.user_2fa_rotate_confirm, name='user-2fa-rotate-confirm'),
     # bridge: HS256 JWT for backend-warmup (FastAPI) — same DRF token auth
     path('auth/warmup-token/', views.warmup_token, name='warmup-token'),
+    # Google sign-in via Firebase (existing users; dormant until FIREBASE_PROJECT_ID set)
+    path('auth/google/verify/', google_auth.google_verify, name='google-verify'),
     # CRM — custom lead routes BEFORE the router (else 'export' is treated as a pk)
     path('leads/export/', views.leads_export, name='leads-export'),
     path('leads/<int:lead_id>/draft_email/', views.lead_draft_email, name='lead-draft-email'),
@@ -37,8 +55,12 @@ urlpatterns = [
     path('agents/<str:agent_key>/config/', views.agent_config, name='agent-config'),
     # settings
     path('settings/', views.settings_view, name='settings'),
+    # admin secret slug check (public, throttled)
+    path('admin-slug/check/', views.admin_slug_check, name='admin-slug-check'),
     # signup helper — fetch the user's own site, return brand name + blurb
     path('company/scrape/', company_scrape.company_scrape, name='company-scrape'),
+    # Settings → Fetch, step 2: the local model reads the site (what it sells, who buys)
+    path('company/infer/', company_infer.company_infer, name='company-infer'),
     # one-click mailbox connect (Zoho/Gmail/custom) — verifies + saves SMTP
     path('settings/smtp_connect/', views.smtp_connect, name='smtp-connect'),
     # search profiles — saved lead-targeting presets w/ one-click switching

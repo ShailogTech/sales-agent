@@ -3,6 +3,8 @@
 from django.utils import timezone
 from rest_framework import serializers
 
+from .ai import llm_ready_for
+from .lead_gate import lead_fetch_message, missing_lead_data
 from .models import (Enrollment, OutreachTask, Sequence, SequenceStep, WhatsAppMessage,
                      AgentConfig, AppSettings, ChatMessage, EmailDraft, EmailTemplate, Lead, Mailbox,
                      PipelineRun, Potential, Reply, SearchProfile)
@@ -321,14 +323,21 @@ class SettingsSerializer(serializers.ModelSerializer):
                 'description': instance.company_description,
                 'services': instance.services or [],
                 'address': instance.company_address,
+                # the outreach credibility block — per-workspace on purpose
+                'shippedWork': instance.shipped_work or '',
             },
             'aiKey': {
                 'provider': instance.ai_provider,
                 # never echo the full key back; empty means "unchanged" on write
                 'apiKey': '••••' + instance.ai_key[-4:] if instance.ai_key else '',
+                'builtinAvailable': __import__('core.ai', fromlist=['has_builtin_ai']).has_builtin_ai(),
                 'apolloApiKey': '••••' + instance.apollo_api_key[-4:] if instance.apollo_api_key else '',
                 'scalelistApiKey': '••••' + instance.scalelist_api_key[-4:] if instance.scalelist_api_key else '',
                 'apifyApiKey': '••••' + instance.apify_api_key[-4:] if instance.apify_api_key else '',
+                # true when the AI can run (a key, or the self-hosted runtime)
+                # — the setup checklist must not ask for a key the product
+                # does not need
+                'ready': llm_ready_for(instance),
             },
             'smtp': {
                 'host': instance.smtp_host,
@@ -345,6 +354,8 @@ class SettingsSerializer(serializers.ModelSerializer):
                 'industries': [i.strip() for i in instance.target_industries.split(',') if i.strip()],
                 'cities': [c.strip() for c in instance.target_cities.split(',') if c.strip()],
                 'icpMode': instance.icp_mode or 'buyer',
+                # one line about the ideal customer — steers lead vetting and every email
+                'notes': instance.icp_notes or '',
             },
             'outbox': {
                 'windowStart': instance.send_window_start,
@@ -379,6 +390,8 @@ class SettingsSerializer(serializers.ModelSerializer):
         instance.company_address = str(company.get('address', instance.company_address) or '')[:300]
         if 'services' in company:
             instance.services = company.get('services') or []
+        if 'shippedWork' in company:
+            instance.shipped_work = str(company.get('shippedWork') or '')[:2000]
         instance.ai_provider = ai_key.get('provider', instance.ai_provider)
         incoming_key = ai_key.get('apiKey')
         # ignore masked / empty values so we never overwrite the stored key
@@ -409,8 +422,9 @@ class SettingsSerializer(serializers.ModelSerializer):
             instance.target_countries = ', '.join(
                 str(c).strip() for c in (targeting.get('countries') or []) if str(c).strip())
         if 'industries' in targeting:
-            # buyer industries to search; empty = ICP auto-targeting (core.icp).
-            # Peer/agency terms are dropped at read time by the ICP engine.
+            # kinds of businesses to search, the ONLY source of "who to find"
+            # (peer terms are dropped by the ICP engine); empty = nobody to
+            # look for, so lead finding stays off (core.lead_gate)
             instance.target_industries = ', '.join(
                 str(i).strip() for i in (targeting.get('industries') or []) if str(i).strip())
         if 'cities' in targeting:
@@ -418,6 +432,8 @@ class SettingsSerializer(serializers.ModelSerializer):
             # country-level sweep.  Cities win over countries in discovery.
             instance.target_cities = ', '.join(
                 str(c).strip() for c in (targeting.get('cities') or []) if str(c).strip())
+        if 'notes' in targeting:
+            instance.icp_notes = str(targeting.get('notes') or '')[:6000]
         icp_mode = targeting.get('icpMode')
         if icp_mode in ('buyer', 'agency'):
             # 'agency' = agencies/software shops are the leads (partnership
@@ -457,6 +473,19 @@ class SettingsSerializer(serializers.ModelSerializer):
                 instance.whatsapp_daily_cap = max(0, min(int(wa['dailyCap']), 200))
             except (TypeError, ValueError):
                 raise serializers.ValidationError({'whatsapp': 'Daily limit must be a whole number.'})
+        # autopilot is a way of fetching leads, so it needs the same proper
+        # data as "Find leads now" (core.lead_gate). Checked after the whole
+        # request is applied, so saving the details and switching on together
+        # works. Switching ON without the data is refused; but a save that
+        # takes the data away from an already-on autopilot is the owner's own
+        # profile and is always saved — autopilot simply goes off with it and
+        # the view tells them (autopilot_went_off).
+        missing = missing_lead_data(instance)
+        if missing and instance.runs_enabled:
+            if runs.get('enabled'):
+                raise serializers.ValidationError({'detail': lead_fetch_message(missing)})
+            instance.runs_enabled = False
+            self.autopilot_went_off = missing
         # never write pipeline_running_since from this (stale) copy — a bare
         # save() would clobber a live run lock held by a cycle (core.runlock)
         instance.save(update_fields=[

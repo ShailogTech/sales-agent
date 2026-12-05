@@ -1,7 +1,24 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { FloatingPillNavigation, type FloatingPillNavItem } from '../components/FloatingPillNavigation';
 import { SpecularButton } from '../components/SpecularButton';
 import { COMPANY, ROUTES } from './site';
 import '../marketing.css';
+
+const NAV_ITEMS: FloatingPillNavItem[] = [
+  { label: 'Home', href: '/' },
+  { label: 'How it works', href: '/how-it-works' },
+  { label: 'Pricing', href: '/pricing' },
+  { label: 'Contact', href: '/#contact' },
+];
+
+function resolveActiveNavLabel(): string {
+  if (typeof window === 'undefined') return 'Home';
+  const { pathname, hash } = window.location;
+  if (pathname === '/' && hash === '#contact') return 'Contact';
+  if (pathname.startsWith('/how-it-works')) return 'How it works';
+  if (pathname.startsWith('/pricing')) return 'Pricing';
+  return 'Home';
+}
 
 /** Prerendered /compare/* pages — surfaced as footer-adjacent links for SEO. */
 const COMPARE_ROUTES = ROUTES.filter((r) => r.path.startsWith('/compare/'));
@@ -29,11 +46,31 @@ export function MarketingLayout({
   onEnterDashboard?: () => void;
 }) {
   const [scrolled, setScrolled] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [activeNav, setActiveNav] = useState<string>(resolveActiveNavLabel);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8);
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  // mobile menu: Escape closes, and a route change (link click) closes it
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setMenuOpen(false);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [menuOpen]);
+
+  useEffect(() => {
+    const syncNav = () => setActiveNav(resolveActiveNavLabel());
+    window.addEventListener('hashchange', syncNav);
+    window.addEventListener('popstate', syncNav);
+    return () => {
+      window.removeEventListener('hashchange', syncNav);
+      window.removeEventListener('popstate', syncNav);
+    };
   }, []);
 
   const signIn = onEnterDashboard ? (
@@ -66,22 +103,46 @@ export function MarketingLayout({
 
   return (
     <div className="lp">
-      <header className={`lp-nav ${scrolled ? 'lp-nav-scrolled' : ''}`}>
+      <header className={`lp-nav ${scrolled || menuOpen ? 'lp-nav-scrolled' : ''}`}>
         <div className="lp-nav-inner">
           <a className="lp-brand" href="/">
             <img src="/warmpulse-logo.svg" alt="WarmPulse home" />
           </a>
-          <nav className="lp-links" aria-label="Main">
-            <a href="/">Home</a>
-            <a href="/how-it-works">How it works</a>
-            <a href="/pricing">Pricing</a>
-            <a href="/#contact">Contact</a>
-          </nav>
+          <FloatingPillNavigation
+            items={NAV_ITEMS}
+            activeLink={activeNav}
+            className="lp-floating-pill-nav"
+          />
           <div className="lp-nav-ctas">
             {startNow}
             {signIn}
+            {/* ≤760px the link row is hidden — this opens the mobile menu */}
+            <button
+              type="button"
+              className="lp-nav-burger"
+              aria-expanded={menuOpen}
+              aria-controls="lp-mobile-links"
+              aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+              onClick={() => setMenuOpen((v) => !v)}
+            >
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                {menuOpen ? (
+                  <path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                ) : (
+                  <path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                )}
+              </svg>
+            </button>
           </div>
         </div>
+        {menuOpen && (
+          <nav id="lp-mobile-links" className="lp-mobile-links" aria-label="Mobile">
+            <a href="/" onClick={() => setMenuOpen(false)}>Home</a>
+            <a href="/how-it-works" onClick={() => setMenuOpen(false)}>How it works</a>
+            <a href="/pricing" onClick={() => setMenuOpen(false)}>Pricing</a>
+            <a href="/#contact" onClick={() => setMenuOpen(false)}>Contact</a>
+          </nav>
+        )}
       </header>
 
       <main id="main">{children}</main>

@@ -95,7 +95,9 @@ class TwoFactorFlowTests(TestCase):
         self.assertEqual(r.status_code, 200)
         secret = r.json()['secret']
         self.assertTrue(r.json()['otpauth_uri'].startswith('otpauth://totp/'))
-        self.assertEqual(c.get('/api/auth/me/').json()['otp_required'], True)
+        # two-factor is the admin's own choice: a key waiting to be confirmed
+        # is not "on", so no code is asked yet
+        self.assertEqual(c.get('/api/auth/me/').json()['otp_required'], False)
         bad = c.post('/api/platform/2fa/confirm/', {'code': '000000'}, format='json')
         self.assertEqual(bad.status_code, 400)
         ok = c.post('/api/platform/2fa/confirm/', {'code': totp.totp(secret)}, format='json')
@@ -103,8 +105,12 @@ class TwoFactorFlowTests(TestCase):
         u.refresh_from_db()
         self.assertEqual((u.totp_secret, u.totp_pending), (secret, ''))
         self.assertEqual(c.post('/api/platform/2fa/setup/').status_code, 409)   # only while not enrolled
-        self.assertFalse(c.get('/api/auth/me/').json()['otp_required'])
+        self.assertFalse(c.get('/api/auth/me/').json()['otp_required'])       # the code just confirmed this session
         self.assertEqual(c.get('/api/platform/overview/').status_code, 200)
+        # …but from now on a session without a verified code is stopped
+        PlatformSession.objects.filter(token=tok).update(otp_verified_at=None)
+        self.assertTrue(c.get('/api/auth/me/').json()['otp_required'])
+        self.assertEqual(c.get('/api/platform/overview/').status_code, 403)
         self.assertNotIn(secret, c.get('/api/auth/me/').content.decode())
         c.post('/api/auth/logout/')
         self.assertFalse(PlatformSession.objects.exists())
@@ -125,7 +131,8 @@ class TwoFactorFlowTests(TestCase):
 
     def test_login_requires_otp_again(self):
         c, u, tok = make_admin()
-        r = APIClient().post('/api/auth/login/', {'username': 'root', 'password': 'pass12345-x'}, format='json')
+        # platform admins sign in through the admin door — /auth/login/ refuses them
+        r = APIClient().post('/api/auth/admin-login/', {'username': 'root', 'password': 'pass12345-x'}, format='json')
         self.assertEqual(r.status_code, 200)
         self.assertTrue(r.json()['user']['otp_required'])
         self.assertTrue(r.json()['user']['platform_admin'])
@@ -145,3 +152,31 @@ class TwoFactorFlowTests(TestCase):
             codes = [c.post('/api/platform/2fa/verify/', {'code': '111111'}, format='json').status_code
                      for _ in range(3)]
         self.assertEqual(codes, [400, 400, 429])
+
+    def test_platform_2fa_status_rotate_and_disable(self):
+        c, u, _ = make_admin(verified=True, enrolled=True)
+        self.assertEqual(c.get('/api/platform/2fa/status/').json()['enabled'], True)
+
+        # Rotate requires OTP-verified session and valid current code
+        c_unverified, _, _ = make_admin('root_unv', verified=False, enrolled=True)
+        self.assertEqual(c_unverified.get('/api/platform/2fa/status/').status_code, 403)
+        self.assertEqual(c_unverified.post('/api/platform/2fa/disable/', {'code': code_now()}, format='json').status_code, 403)
+
+        with mock.patch('core.totp.time.time', return_value=2_000_000):
+            rot = c.post('/api/platform/2fa/rotate/', {'code': totp.totp(SECRET, now=2_000_000)}, format='json')
+            self.assertEqual(rot.status_code, 200)
+            s2 = rot.json()['secret']
+            ok = c.post('/api/platform/2fa/rotate/confirm/', {'code': totp.totp(s2, now=2_000_000)}, format='json')
+            self.assertEqual(ok.status_code, 200)
+            u.refresh_from_db()
+            self.assertEqual((u.totp_secret, u.totp_pending), (s2, ''))
+
+        with mock.patch('core.totp.time.time', return_value=2_000_060):
+            dis = c.post('/api/platform/2fa/disable/', {'code': totp.totp(s2, now=2_000_060)}, format='json')
+            self.assertEqual(dis.status_code, 200)
+            self.assertFalse(dis.json()['enabled'])
+            self.assertEqual(c.get('/api/platform/2fa/status/').json()['enabled'], False)
+            # Current session stays verified for Settings, so admin can immediately re-enroll
+            self.assertEqual(c.get('/api/platform/overview/').status_code, 200)
+            re_setup = c.post('/api/platform/2fa/setup/')
+            self.assertEqual(re_setup.status_code, 200)

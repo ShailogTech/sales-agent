@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { CycleButton } from '../components/CycleButton';
 import { GlideSelect } from '../components/GlideSelect';
+import { LeadGateNote } from '../components/LeadGateNote';
 import { LeadBoard, STAGE_LABEL, leadStage } from '../components/LeadBoard';
 import { FitChip, LeadDrawer } from '../components/LeadDrawer';
 import { ReportPanel } from '../components/ReportPanel';
@@ -8,6 +9,7 @@ import { VoicePill, useVoiceDictation } from '../components/VoicePill';
 import { EmptyState, LoadError, Skeleton, StaleNotice, toast } from '../components/feedback';
 import { PageHeader } from '../components/ui';
 import { downloadLeadsCsv, getDrafts, getLeads, isDemo } from '../lib/api';
+import { fmtNumber } from '../lib/format';
 import { useAsync } from '../lib/hooks';
 import { navigate } from '../lib/router';
 import { useWorkspaceStatus } from '../lib/status';
@@ -49,6 +51,8 @@ export function LeadsPage({ tab: rawTab }: { tab: string }) {
           </>
         }
       />
+
+      <LeadGateNote />
 
       <nav className="subtabs" aria-label="Leads views">
         {TABS.map((t) => (
@@ -219,7 +223,7 @@ function LeadTable({
           ]}
         />
         <span className="toolbar-count">
-          {rows.length} of {leads.length}
+          {fmtNumber(rows.length)} of {fmtNumber(leads.length)}
         </span>
       </div>
 

@@ -4,8 +4,10 @@ import { PageHeader } from '../components/ui';
 import { getSettings, isDemo } from '../lib/api';
 import { useAsync } from '../lib/hooks';
 import { navigate } from '../lib/router';
+import { useWorkspaceStatus } from '../lib/status';
 import type { SettingsSection, SettingsState } from '../lib/types';
 import { AccountSection } from './settings/AccountSection';
+import { TwoFactorSection } from './settings/TwoFactorSection';
 import { BillingSection } from './settings/BillingSection';
 import { AdvancedSection } from './settings/AdvancedSection';
 import { BusinessSection } from './settings/BusinessSection';
@@ -26,7 +28,8 @@ const SECTIONS: { key: SettingsSection; label: string; hint: string }[] = [
   { key: 'followups', label: 'Follow-ups', hint: 'Reminders after the first email' },
   { key: 'whatsapp', label: 'WhatsApp', hint: 'Optional, off by default' },
   { key: 'schedule', label: 'Schedule & reports', hint: 'Autopilot and daily report' },
-  { key: 'account', label: 'Account', hint: 'Password' },
+  { key: 'account', label: 'Account', hint: 'Password, username and format' },
+  { key: 'twofactor', label: 'Two-factor', hint: 'Secure your account with an authenticator' },
   { key: 'billing', label: 'Plan & billing', hint: 'Plan, usage, invoices' },
   { key: 'advanced', label: 'Advanced', hint: 'AI key, mail server, AI instructions' },
 ];
@@ -40,10 +43,19 @@ export function SettingsPage({ section: raw }: { section: string }) {
   const section: SettingsSection = SECTIONS.some((s) => s.key === raw) ? (raw as SettingsSection) : 'business';
   const loaded = useAsync(getSettings);
   const [settings, setSettings] = useState<SettingsState | null>(null);
+  const status = useWorkspaceStatus();
 
   useEffect(() => {
     if (loaded.data) setSettings(loaded.data);
   }, [loaded.data]);
+
+  // a saved setting can switch lead finding on or off (autopilot, or the
+  // setup gaining/losing proper data) — the live status follows at once
+  // instead of at its next poll
+  const onSaved = (s: SettingsState) => {
+    setSettings(s);
+    void status.refresh();
+  };
 
   return (
     <div className="page">
@@ -75,6 +87,8 @@ export function SettingsPage({ section: raw }: { section: string }) {
             <BillingSection />
           ) : section === 'account' ? (
             <AccountSection />
+          ) : section === 'twofactor' ? (
+            <TwoFactorSection />
           ) : loaded.loading ? (
             <section className="panel">
               <Skeleton rows={5} height={38} />
@@ -82,21 +96,21 @@ export function SettingsPage({ section: raw }: { section: string }) {
           ) : !settings ? (
             <LoadError message={loaded.error ?? 'Settings are unavailable.'} onRetry={() => void loaded.reload()} />
           ) : section === 'business' ? (
-            <BusinessSection settings={settings} onSaved={setSettings} />
+            <BusinessSection settings={settings} onSaved={onSaved} />
           ) : section === 'targeting' ? (
-            <TargetingSection settings={settings} onSaved={setSettings} />
+            <TargetingSection settings={settings} onSaved={onSaved} />
           ) : section === 'email' ? (
-            <EmailSection settings={settings} onSaved={setSettings} />
+            <EmailSection settings={settings} onSaved={onSaved} />
           ) : section === 'mailboxes' ? (
-            <MailboxesSection settings={settings} onSaved={setSettings} />
+            <MailboxesSection settings={settings} onSaved={onSaved} />
           ) : section === 'followups' ? (
-            <FollowupsSection settings={settings} onSaved={setSettings} />
+            <FollowupsSection settings={settings} onSaved={onSaved} />
           ) : section === 'whatsapp' ? (
-            <WhatsAppSection settings={settings} onSaved={setSettings} />
+            <WhatsAppSection settings={settings} onSaved={onSaved} />
           ) : section === 'schedule' ? (
-            <ScheduleSection settings={settings} onSaved={setSettings} />
+            <ScheduleSection settings={settings} onSaved={onSaved} />
           ) : (
-            <AdvancedSection settings={settings} onSaved={setSettings} />
+            <AdvancedSection settings={settings} onSaved={onSaved} />
           )}
         </div>
       </div>

@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { LoadError, Skeleton } from '../components/feedback';
-import { IconBot, IconSend, IconUser } from '../components/icons';
+import { IconChatbot, IconSend, IconUser } from '../components/icons';
 import { ConfirmButton } from '../components/overlay';
 import { ThoughtLine, useThoughtProgress } from '../components/ThoughtLine';
 import { VoicePill, useVoiceDictation } from '../components/VoicePill';
-import { clearChat, getChatHistory, getOnboarding, isDemo, sendChatMessage } from '../lib/api';
+import { clearChat, getChatHistory, getOnboarding, isBareDomain, isDemo, sendChatMessage } from '../lib/api';
 import { useAsync } from '../lib/hooks';
+import { fmtTime } from '../lib/format';
 import { useWorkspaceStatus } from '../lib/status';
 import type { ChatMessage, OnboardingState } from '../lib/types';
 
@@ -13,14 +14,21 @@ import type { ChatMessage, OnboardingState } from '../lib/types';
 const QUICK = [
   'What needs my approval?',
   'Show me the latest leads',
-  'Find new leads now',
+  'Find new customers',
   'Approve all drafts',
   'Send the daily report',
-  'Pause the runs',
+  'Pause automatic searches',
 ];
 
 const CHAT_STEPS = ['Reading your request', 'Checking leads & drafts', 'Writing response'] as const;
 const SETUP_STEPS = ['Reading your answer', 'Updating assistant setup', 'Preparing next step'] as const;
+// a pasted website is read by the AI — about a minute, so say what is happening
+const SITE_STEPS = [
+  'Opening your website',
+  'Reading what you sell',
+  'Working out who buys from you',
+  'Filling in your setup',
+] as const;
 
 interface Bubble extends ChatMessage {
   error?: boolean;
@@ -29,7 +37,7 @@ interface Bubble extends ChatMessage {
   thoughtSteps?: string[];
 }
 
-const now = () => new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+const now = () => fmtTime(new Date());
 
 /**
  * ASSISTANT — chat that can act. On a fresh workspace it IS the setup
@@ -44,8 +52,11 @@ export function ChatPage() {
   const [input, setInput] = useState('');
   const [typing, setTyping] = useState(false);
   const voice = useVoiceDictation({ value: input, onChange: setInput, append: true });
-  const thoughtSteps = onboarding?.needed ? SETUP_STEPS : CHAT_STEPS;
-  const liveSteps = useThoughtProgress(typing, thoughtSteps);
+  // during setup a pasted website is read by the AI — a longer, clearer wait
+  const [readingSite, setReadingSite] = useState(false);
+  const siteTurn = typing && readingSite;
+  const steps = siteTurn ? SITE_STEPS : onboarding?.needed ? SETUP_STEPS : CHAT_STEPS;
+  const liveSteps = useThoughtProgress(typing, steps);
   const scroller = useRef<HTMLDivElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -68,8 +79,10 @@ export function ChatPage() {
   const send = async (raw?: string) => {
     const text = (raw ?? input).trim();
     if (!text || typing) return;
+    const turnSteps = onboarding?.needed && isBareDomain(text) ? SITE_STEPS : onboarding?.needed ? SETUP_STEPS : CHAT_STEPS;
     setInput('');
     setPending(null);
+    setReadingSite(turnSteps === SITE_STEPS);
     setMessages((m) => [...m, { id: Date.now(), from: 'user', text, time: now() }]);
     setTyping(true);
     const startedAt = performance.now();
@@ -85,7 +98,7 @@ export function ChatPage() {
     }
     setMessages((m) => [
       ...m,
-      { ...res.data.reply, thoughtSeconds: elapsed, thoughtSteps: [...thoughtSteps] },
+      { ...res.data.reply, thoughtSeconds: elapsed, thoughtSteps: [...turnSteps] },
     ]);
     setOnboarding(res.data.onboarding);
     setPending(res.data.pendingAction);
@@ -123,7 +136,7 @@ export function ChatPage() {
       <div className="chat-shell panel">
         <header className="chat-head">
           <span className="agent-icon">
-            <IconBot size={18} />
+            <IconChatbot size={19} />
           </span>
           <div className="chat-head-text">
             <strong>{inSetup ? 'Let’s set up your assistant' : 'Assistant'}</strong>
@@ -164,7 +177,7 @@ export function ChatPage() {
             {messages.map((m) => (
               <div key={m.id} className={`chat-msg ${m.from}${m.error ? ' error' : ''}`}>
                 <span className="chat-avatar" aria-hidden>
-                  {m.from === 'ai' ? <IconBot size={14} /> : <IconUser size={14} />}
+                  {m.from === 'ai' ? <IconChatbot size={15} /> : <IconUser size={14} />}
                 </span>
                 <div className="chat-bubble">
                   {m.from === 'ai' && m.thoughtSteps && m.thoughtSeconds != null && (
@@ -195,12 +208,12 @@ export function ChatPage() {
             {typing && (
               <div className="chat-msg ai">
                 <span className="chat-avatar" aria-hidden>
-                  <IconBot size={14} />
+                  <IconChatbot size={15} />
                 </span>
-                <div className="chat-bubble chat-bubble-thought" aria-label="Assistant is thinking">
+                <div className="chat-bubble chat-bubble-thought" aria-label={siteTurn ? 'Reading your website' : 'Assistant is thinking'}>
                   <ThoughtLine
                     working
-                    label="Thinking…"
+                    label={siteTurn ? 'Reading your website…' : 'Thinking…'}
                     steps={liveSteps}
                     color="var(--text)"
                     glyphColor="var(--accent-strong)"

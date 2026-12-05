@@ -59,6 +59,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'core.middleware.TenantContextMiddleware',  # first: clears the tenant context around every request
+    'core.middleware.ImpersonationRefusalMiddleware',  # then: "enter as user" tickets never reach the refused paths
     'corsheaders.middleware.CorsMiddleware',
     'django.middleware.security.SecurityMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',  # serves /static/ in production
@@ -134,12 +135,15 @@ _TEST_RATES = ({'anon': '100000/min', 'user': '100000/min', 'login': '100000/min
 
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': [
+        # first: "Enter as user" carries its own keyword and never falls through
+        'core.authentication.ImpersonationAuthentication',
         'core.authentication.ExpiringTokenAuthentication',
         'core.authentication.TenantSessionAuthentication',
     ],
     'EXCEPTION_HANDLER': 'core.exceptions.api_exception_handler',
     'DEFAULT_PERMISSION_CLASSES': [
         'rest_framework.permissions.IsAuthenticated',
+        'core.permissions.IsOtpSatisfied',
         'billing.permissions.HasPaidAccess',
     ],
     'DEFAULT_THROTTLE_CLASSES': [
@@ -149,7 +153,12 @@ REST_FRAMEWORK = {
     ],
     'DEFAULT_THROTTLE_RATES': {
         'anon': '60/min', 'user': '600/min',
-        'login': '10/min', 'signup': '5/hour', 'resend': '3/hour', 'otp': '10/min',
+        'login': '10/min',
+        # the sign-up door: 5 an hour per address. SIGNUP_THROTTLE_RATE is for
+        # a LOCAL server only (the browser gate submits the form twice a run)
+        # — production never sets it.
+        'signup': os.environ.get('SIGNUP_THROTTLE_RATE', '5/hour'),
+        'resend': '3/hour', 'otp': '10/min',
         'billing': '30/min', 'webhook': '600/min',
         **_TEST_RATES,
     },
@@ -168,6 +177,18 @@ CORS_ALLOWED_ORIGINS = [
     'http://127.0.0.1:5173',
 ] + [o.strip() for o in os.environ.get('CORS_ALLOWED_ORIGINS', '').split(',') if o.strip()]
 CORS_ALLOW_CREDENTIALS = True
+
+# Cache — Redis when REDIS_URL is set (the VPS shares one across gunicorn
+# workers; per-process locmem silently doubles every DRF throttle and cache
+# cooldown per worker), locmem locally where nothing is shared anyway.
+REDIS_URL = os.environ.get('REDIS_URL', '').strip()
+CACHES = {
+    'default': (
+        {'BACKEND': 'django.core.cache.backends.redis.RedisCache', 'LOCATION': REDIS_URL}
+        if REDIS_URL else
+        {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache'}
+    ),
+}
 
 def _env_csv(name: str) -> list:
     """Comma-separated env var → stripped, de-emptied list. Missing → []."""

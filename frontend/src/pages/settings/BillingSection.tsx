@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { LoadError, Skeleton, toast } from '../../components/feedback';
+import { Banner, LoadError, Skeleton, toast } from '../../components/feedback';
 import { Modal } from '../../components/overlay';
-import { cancelSubscription, changePlan, getSubscription, startCheckout } from '../../lib/api';
+import { cancelSubscription, changePlan, getSubscription, resendVerification, startCheckout, verifyEmail } from '../../lib/api';
 import type { BillingCurrency, BillingInterval, SubscriptionInfo } from '../../lib/api';
 import { runCheckout } from '../../lib/checkout';
 import { useAsync } from '../../lib/hooks';
-import { TIERS, detectCurrency, formatMoney } from '../../marketing/pricing';
+import { fmtDate, fmtMoney, fmtMoneyMajor } from '../../lib/format';
+import { TIERS, detectCurrency } from '../../marketing/pricing';
 import { BillingDetailsForm, InvoicesTable, UsageMeters } from './BillingParts';
 
 const STATUS_TEXT: Record<string, string> = {
@@ -16,10 +17,6 @@ const STATUS_TEXT: Record<string, string> = {
   expired: 'Expired',
 };
 
-function fmtDate(iso: string | null): string {
-  return iso ? new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
-}
-
 function CancelModal({ sub, onClose, onDone }: { sub: SubscriptionInfo; onClose: () => void; onDone: () => void }) {
   const [busy, setBusy] = useState(false);
   const refundable = !!sub.can_refund_until && new Date(sub.can_refund_until).getTime() > Date.now();
@@ -29,8 +26,8 @@ function CancelModal({ sub, onClose, onDone }: { sub: SubscriptionInfo; onClose:
     setBusy(false);
     if (!r.ok) return toast.error(r.error);
     const d = r.data;
-    if (d.refunded && d.currency) toast.success(`Canceled. Refund of ${formatMoney(d.refunded / 100, d.currency)} is on its way.`);
-    else if (d.cancel_at_period_end) toast.success(`Canceled. You keep access until ${fmtDate(sub.current_period_end)}.`);
+    if (d.refunded && d.currency) toast.success(`Canceled. Refund of ${fmtMoney(d.refunded, d.currency)} is on its way.`);
+    else if (d.cancel_at_period_end) toast.success(`Canceled. You keep access until ${fmtDate(sub.current_period_end, 'medium') || '—'}.`);
     else toast.success('Subscription canceled.');
     onDone();
     onClose();
@@ -52,13 +49,13 @@ function CancelModal({ sub, onClose, onDone }: { sub: SubscriptionInfo; onClose:
     >
       {refundable ? (
         <p>
-          You are within the 10-day window (until {fmtDate(sub.can_refund_until)}). Canceling now ends access
+          You are within the 10-day window (until {fmtDate(sub.can_refund_until, 'medium')}). Canceling now ends access
           immediately and refunds the unused part of the period you paid for, minus a small non-refundable fee.
         </p>
       ) : (
         <p>
           The 10-day refund window has passed, so there is no refund. You keep access until{' '}
-          {fmtDate(sub.current_period_end)}, then the plan stops renewing.
+          {fmtDate(sub.current_period_end, 'medium') || '—'}, then the plan stops renewing.
         </p>
       )}
     </Modal>
@@ -73,6 +70,8 @@ export function BillingSection() {
   const [choosing, setChoosing] = useState(false);
   const [canceling, setCanceling] = useState(false);
   const [busy, setBusy] = useState('');
+  const [verifying, setVerifying] = useState(false);
+  const [devVerifyUrl, setDevVerifyUrl] = useState('');
 
   useEffect(() => {
     if (sub.data?.currency) setCurrency(sub.data.currency);
@@ -84,18 +83,48 @@ export function BillingSection() {
   const s = sub.data;
   const paid = s.status === 'active' || s.status === 'past_due';
 
+  const sendVerify = async () => {
+    setVerifying(true);
+    const res = await resendVerification();
+    setVerifying(false);
+    if (!res.ok) return toast.error(res.error);
+    if (res.data.verify_url) {
+      setDevVerifyUrl(res.data.verify_url);
+      toast.info('Local demo mode: click "Verify email now" to confirm your email.');
+    } else {
+      toast.success('Verification email sent. Check your inbox.');
+    }
+  };
+
+  const completeDevVerify = async () => {
+    const token = new URLSearchParams(devVerifyUrl.split('?')[1] ?? '').get('verify') ?? '';
+    if (!token) return;
+    setVerifying(true);
+    const res = await verifyEmail(token);
+    setVerifying(false);
+    if (!res.ok) return toast.error(res.error);
+    setDevVerifyUrl('');
+    toast.success('Email verified!');
+    void sub.reload();
+  };
+
   const pick = async (code: string) => {
     setBusy(code);
     const res = paid ? await changePlan(code, interval, currency) : await startCheckout(code, interval, currency);
     if (!res.ok) {
       setBusy('');
-      if (res.status === 403) toast.error('Verify your email first (check your inbox), then try again.');
+      if (res.status === 403) toast.error('Verify your email first, then try again.');
       else toast.error(res.error);
       return;
     }
     const msg = await runCheckout(res.data, () => {
-      toast.success('Payment received. Activating your plan…');
-      window.setTimeout(() => void sub.reload(), 2500);
+      if (res.data.activated) {
+        toast.success('Plan activated!');
+        void sub.reload();
+      } else {
+        toast.success('Payment received. Activating your plan…');
+        window.setTimeout(() => void sub.reload(), 2500);
+      }
     });
     setBusy('');
     if (msg) toast.error(msg);
@@ -104,6 +133,27 @@ export function BillingSection() {
 
   return (
     <>
+      {!s.email_verified && (
+        <Banner
+          tone="warn"
+          title="Verify your email before choosing a paid plan"
+          action={
+            devVerifyUrl ? (
+              <button className="btn btn-sm btn-primary" onClick={() => void completeDevVerify()} disabled={verifying}>
+                {verifying ? 'Verifying…' : 'Verify email now'}
+              </button>
+            ) : (
+              <button className="btn btn-sm btn-primary" onClick={() => void sendVerify()} disabled={verifying}>
+                {verifying ? 'Sending…' : 'Send verification email'}
+              </button>
+            )
+          }
+        >
+          {devVerifyUrl
+            ? 'Local demo: no mail server is configured, so click "Verify email now" to confirm your address.'
+            : 'Check your inbox for the confirmation link, or send a new one.'}
+        </Banner>
+      )}
       <section className="panel settings-panel" aria-labelledby="sec-plan">
         <h2 id="sec-plan" className="section-title">Your plan</h2>
         <div className="billing-plan-card">
@@ -113,7 +163,7 @@ export function BillingSection() {
           </div>
           {paid && (
             <small>
-              {s.cancel_at_period_end ? 'Ends' : 'Renews'} on {fmtDate(s.current_period_end)}
+              {s.cancel_at_period_end ? 'Ends' : 'Renews'} on {fmtDate(s.current_period_end, 'medium') || '—'}
             </small>
           )}
         </div>
@@ -144,7 +194,8 @@ export function BillingSection() {
                 return (
                   <div key={t.id} className="billing-plan-opt">
                     <strong>{t.name}</strong>
-                    <span>{formatMoney(amt, currency)} / {interval === 'month' ? 'month' : 'year'}</span>
+                    {/* plan prices are whole rupees or dollars: nothing after the decimal to show */}
+                    <span>{fmtMoneyMajor(amt, currency, 0)} / {interval === 'month' ? 'month' : 'year'}</span>
                     <button className="btn btn-sm btn-primary" disabled={!!busy || (paid && s.plan?.code === t.id && s.interval === interval)} onClick={() => void pick(t.id)}>
                       {busy === t.id ? 'Opening…' : paid ? 'Switch' : 'Pay'}
                     </button>

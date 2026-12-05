@@ -3,6 +3,8 @@ import { PageHeader } from '../components/ui';
 import { EmptyState, LoadError, Skeleton, StaleNotice } from '../components/feedback';
 import LatticeLoader from '../components/reactbits/LatticeLoader';
 import { useAsync } from '../lib/hooks';
+import { fmtNumber } from '../lib/format';
+import { isImpersonating } from '../lib/impersonation';
 import {
   warmupActivity,
   warmupAlerts,
@@ -161,7 +163,7 @@ export function WarmupPage() {
                 <p className="panel-note">Issues to resolve for best deliverability.</p>
               </div>
               {alerts.data && alerts.data.unread > 0 && (
-                <span className="chip chip-warmup-unread">{alerts.data.unread} unread</span>
+                <span className="chip chip-warmup-unread">{fmtNumber(alerts.data.unread)} unread</span>
               )}
             </div>
             {alerts.loading && !alerts.data ? (
@@ -181,7 +183,7 @@ export function WarmupPage() {
             <div>
               <h2 className="section-title">Mailboxes</h2>
               <p className="panel-note">
-                {mailboxes.data ? `${mailboxes.data.total} in this workspace` : 'Warmth per mailbox, latest day.'}
+                {mailboxes.data ? `${fmtNumber(mailboxes.data.total)} in this workspace` : 'Warmth per mailbox, latest day.'}
               </p>
             </div>
             <button className="btn btn-sm" onClick={() => setEnrollOpen(true)}>
@@ -220,6 +222,21 @@ export function WarmupPage() {
           {activity.error && activity.data && <StaleNotice onRetry={() => void activity.reload()} />}
         </section>
       </>
+    );
+  }
+
+  // Inside the "enter as user" tab the warmup side is closed on the server
+  // (the bridge token is one of the refused paths, and lib/warmupApi asks it
+  // for nothing): one plain sentence, and no dashboard and no tabs to click.
+  // After every hook above — this page is never the warmup page in that tab.
+  if (isImpersonating()) {
+    return (
+      <div className="page">
+        <PageHeader title="Warmup" />
+        <section className="panel warmup-status probing" role="status">
+          Warmup is not available while you are inside as another user.
+        </section>
+      </div>
     );
   }
 

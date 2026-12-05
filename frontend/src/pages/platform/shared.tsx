@@ -3,28 +3,26 @@ import type { ReactNode } from 'react';
 import { Modal } from '../../components/overlay';
 import { Field } from '../../components/ui';
 import { toast } from '../../components/feedback';
+import { fmtNumber } from '../../lib/format';
 import type { Result } from '../../lib/transport';
 
 /**
- * All routable platform-console pages (hash: `#/platform/<id>`).
- * Order mirrors the sidebar nav; the grouped display lives in PlatformShell.
+ * All routable platform-console pages (`/<admin-slug>/<page>`). Order
+ * mirrors the sidebar nav; the grouped display lives in PlatformShell.
+ * "Payment" is ONE section with three tabs: `payment` is its Billing tab,
+ * `payments` and `invoices` the other two (PaymentPage).
  */
 export const PLATFORM_PAGES = [
   'overview',
   'analytics',
-  'health',
   'peers',
   'routing',
-  'llm',
-  'platform-mail',
-  'mail-viewer',
+  'mail',
   'users',
   'tenants',
-  'revenge',
   'crm',
   'plans',
-  'addons',
-  'billing',
+  'payment',
   'payments',
   'invoices',
   'reports',
@@ -33,6 +31,27 @@ export const PLATFORM_PAGES = [
   'marketing',
 ] as const;
 export type PlatformPage = (typeof PLATFORM_PAGES)[number];
+
+/** The Payment section's tabs — each is also the last part of its address. */
+export const PAYMENT_TABS = ['payment', 'payments', 'invoices'] as const;
+export type PaymentTab = (typeof PAYMENT_TABS)[number];
+
+/** Addresses that no longer have a page of their own (24 Nov 2026, owner):
+ *  Billing became the first tab of Payment; AI usage, Retention and Add-ons
+ *  were removed from the console. */
+const OLD_PAGES: Record<string, PlatformPage> = {
+  billing: 'payment',
+  llm: 'overview',
+  revenge: 'overview',
+  addons: 'overview',
+};
+
+/** The page an address names: a current one as is, an old one mapped, and
+ *  anything else (retired, mistyped) the Overview. */
+export function resolvePlatformPage(page: string): PlatformPage {
+  if ((PLATFORM_PAGES as readonly string[]).includes(page)) return page as PlatformPage;
+  return OLD_PAGES[page] ?? 'overview';
+}
 
 export function Pager({
   page,
@@ -49,7 +68,7 @@ export function Pager({
 }) {
   return (
     <div className="pf-pager">
-      <small>{count} total</small>
+      <small>{fmtNumber(count)} total</small>
       <div className="pf-pager-btns">
         <button className="btn btn-sm" disabled={!previous} onClick={() => onPage(page - 1)}>
           Previous
@@ -66,13 +85,14 @@ export function Pager({
 }
 
 /** Confirm dialog with a required reason. Closes only on a real server success; errors stay visible. */
-export function ReasonDialog({
+export function ReasonDialog<T = unknown>({
   title,
   confirmLabel,
   danger = false,
   demo,
   children,
   extraValid = true,
+  quiet = false,
   run,
   onClose,
   onDone,
@@ -83,9 +103,12 @@ export function ReasonDialog({
   demo: boolean;
   children?: ReactNode;
   extraValid?: boolean;
-  run: (reason: string) => Promise<Result<unknown>>;
+  /** No "<title>: done" toast — `onDone` says what was done in its own words. */
+  quiet?: boolean;
+  run: (reason: string) => Promise<Result<T>>;
   onClose: () => void;
-  onDone: () => void;
+  /** Called with the server's answer once it worked. */
+  onDone: (data: T) => void;
 }) {
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
@@ -98,8 +121,8 @@ export function ReasonDialog({
     const r = await run(reason.trim());
     setBusy(false);
     if (!r.ok) return setError(r.error);
-    toast.success(`${title}: done`);
-    onDone();
+    if (!quiet) toast.success(`${title}: done`);
+    onDone(r.data);
   }
 
   return (

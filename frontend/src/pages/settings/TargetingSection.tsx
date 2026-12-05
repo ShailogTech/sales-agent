@@ -36,7 +36,9 @@ export function TargetingSection({ settings, onSaved }: { settings: SettingsStat
     form.discard();
     onSaved(res.data.settings);
     void profiles.reload();
-    toast.success(`Now finding leads for “${p.name}”. The next search uses it.`);
+    // a profile with nobody to find switches autopilot off — never "now finding leads"
+    if (res.data.notice) toast.warn(res.data.notice);
+    else toast.success(`Now finding leads for “${p.name}”. The next search uses it.`);
   };
 
   const saveAsProfile = async () => {
@@ -144,7 +146,7 @@ export function TargetingSection({ settings, onSaved }: { settings: SettingsStat
           emptyHint={
             agency
               ? 'None: using a built-in list of boutique agencies and studios.'
-              : 'None: the assistant picks businesses likely to buy what you sell.'
+              : 'None yet. Press Fetch next to your website (Your business) and the assistant works this out from your site — or add kinds of businesses here.'
           }
         />
 

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { IconBot, IconBuilding, IconCheck, IconFlame, IconHome, IconInbox, IconMail, IconLogout, IconPulse, IconSettings } from './icons';
+import { IconArrowLeft, IconBuilding, IconChatbot, IconCheck, IconFlame, IconHome, IconMail, IconLogout, IconPulse, IconSettings } from './icons';
 import type { IconProps } from './icons';
+import { FormatButton } from './FormatCard';
 import { getCurrentUser } from '../lib/api';
 import type { CurrentUser } from '../lib/api';
 import { navigate } from '../lib/router';
@@ -9,12 +10,9 @@ import type { PageKey } from '../lib/types';
 
 const NAV: { key: PageKey; label: string; icon: (p: IconProps) => JSX.Element }[] = [
   { key: 'home', label: 'Home', icon: IconHome },
-  { key: 'approvals', label: 'Approvals', icon: IconInbox },
-  { key: 'replies', label: 'Replies', icon: IconMail },
-  { key: 'tasks', label: 'Tasks', icon: IconCheck },
+  { key: 'todo', label: 'To Do', icon: IconCheck },
   { key: 'leads', label: 'Leads', icon: IconBuilding },
   { key: 'activity', label: 'Activity', icon: IconPulse },
-  { key: 'assistant', label: 'Assistant', icon: IconBot },
   { key: 'warmup', label: 'Warmup', icon: IconFlame },
   { key: 'mail', label: 'Mail', icon: IconMail },
   { key: 'settings', label: 'Settings', icon: IconSettings },
@@ -25,18 +23,21 @@ export function Sidebar({
   open,
   onClose,
   demo,
+  onBackToHome,
   onSignOut,
 }: {
   page: PageKey;
   open: boolean;
   onClose: () => void;
   demo: boolean;
+  onBackToHome?: () => void;
   onSignOut: () => void;
 }) {
   const { outreach } = useWorkspaceStatus();
   const [user, setUser] = useState<CurrentUser | null>(null);
   const waiting = outreach?.drafts ?? 0;
   const unreadReplies = outreach?.repliesNeedingAttention ?? 0;
+  const todoBadge = waiting + unreadReplies;
 
   useEffect(() => {
     getCurrentUser().then(setUser).catch(() => setUser(null));
@@ -51,6 +52,21 @@ export function Sidebar({
 
   return (
     <aside className={`sidebar${open ? ' open' : ''}`} aria-label="Main navigation">
+      {onBackToHome && (
+        <button
+          type="button"
+          className="sidebar-back-home"
+          onClick={() => {
+            onClose();
+            onBackToHome();
+          }}
+          aria-label="Back to home"
+          title="Back to home page"
+        >
+          <IconArrowLeft size={15} />
+          <span>Back to home</span>
+        </button>
+      )}
       <button
         className="sidebar-brand"
         onClick={() => {
@@ -80,14 +96,9 @@ export function Sidebar({
           >
             <Icon size={18} />
             <span>{label}</span>
-            {key === 'approvals' && waiting > 0 && (
-              <span className="nav-badge" aria-label={`${waiting} waiting`}>
-                {waiting > 99 ? '99+' : waiting}
-              </span>
-            )}
-            {key === 'replies' && unreadReplies > 0 && (
-              <span className="nav-badge" aria-label={`${unreadReplies} replies need you`}>
-                {unreadReplies > 99 ? '99+' : unreadReplies}
+            {key === 'todo' && todoBadge > 0 && (
+              <span className="nav-badge" aria-label={`${todoBadge} items need you`}>
+                {todoBadge > 99 ? '99+' : todoBadge}
               </span>
             )}
           </button>
@@ -95,6 +106,19 @@ export function Sidebar({
       </nav>
 
       <div className="sidebar-foot">
+        <button
+          className={`nav-item side-chatbot${page === 'assistant' ? ' active' : ''}`}
+          onClick={() => {
+            navigate('assistant');
+            onClose();
+          }}
+          aria-current={page === 'assistant' ? 'page' : undefined}
+        >
+          <span className="side-chatbot-logo" aria-hidden>
+            <IconChatbot size={17} />
+          </span>
+          <span>Assistant</span>
+        </button>
         <div className="sidebar-user">
           <span className="avatar" aria-hidden>
             {(user?.name ?? '··').slice(0, 2).toUpperCase()}
@@ -104,6 +128,8 @@ export function Sidebar({
             <small>{user ? user.role.charAt(0).toUpperCase() + user.role.slice(1) : ''}</small>
           </div>
         </div>
+        {/* every role can change how dates and numbers read — Members never see Settings */}
+        <FormatButton />
         {/* full-width sign-out row, same conventions as the nav items above */}
         <button className="nav-item side-logout" onClick={onSignOut} aria-label="Sign out" title="Sign out">
           <IconLogout size={18} />

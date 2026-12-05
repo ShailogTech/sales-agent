@@ -1,20 +1,37 @@
 """API views — JSON endpoints consumed by the frontend."""
 
 import logging
+from datetime import timedelta
 
 from django.contrib.auth import authenticate
-from django.db import connection
+from django.db import IntegrityError, connection, transaction
+from django.db.models import Q
 from django.utils import timezone
 from rest_framework import status, viewsets
 from rest_framework.authtoken.models import Token
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework.decorators import action, api_view, permission_classes, throttle_classes
-from rest_framework.throttling import AnonRateThrottle
+from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
 
-from . import lockout
-from .authz import auth_extras, is_platform_admin, otp_satisfied
-from .throttles import LoginThrottle
+from . import identity, impersonation, lockout
+from .authz import (
+    DELETED_DETAIL,
+    auth_extras,
+    handle_2fa_confirm,
+    handle_2fa_disable,
+    handle_2fa_rotate_confirm,
+    handle_2fa_rotate_start,
+    handle_2fa_setup,
+    handle_2fa_status,
+    handle_2fa_verify,
+    is_platform_admin,
+    note_sign_in,
+    otp_satisfied,
+    token_otp_satisfied,
+    user_2fa_active,
+)
+from .throttles import LoginThrottle, OtpThrottle
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -28,9 +45,16 @@ from .mailer import NO_RECIPIENT_ERROR, check_send_quota, smtp_configured, valid
 from .outbox import enqueue_draft, kick_drain
 from .tenancy import current_workspace
 from .authentication import token_expired
-from .permissions import IsWorkspaceAdmin, IsWorkspaceAdminOrReadOnly
-from .models import AgentConfig, AppSettings, ChatMessage, EmailDraft, EmailTemplate, Lead, Mailbox, PipelineRun, PlatformSession, Potential, Reply, SearchProfile, User
+from .throttles import AdminSlugThrottle
+from .permissions import IsOtpSatisfied, IsWorkspaceAdmin, IsWorkspaceAdminOrReadOnly
+from .models import AgentConfig, AppSettings, ChatMessage, EmailDraft, EmailTemplate, Lead, Mailbox, PipelineRun, PlatformSession, Potential, Reply, SearchProfile, SlugAttempt, User
 from .pipeline import PipelineBusy, pipeline_status, run_pipeline, start_pipeline_async
+from .lead_gate import (
+    LeadFetchNotReady,
+    autopilot_went_off_message,
+    lead_fetch_status,
+    missing_lead_data,
+)
 from .reports import _resolve_recipients, send_daily_report
 from .runlock import running_since
 from .warmup_bridge import mint_warmup_token
@@ -110,7 +134,42 @@ def register(request):
         return Response({'detail': 'username already taken'}, status=409)
     user = User.objects.create_user(username=username, password=password)
     token, _ = Token.objects.get_or_create(user=user)
+    note_sign_in(user)
     return Response({'token': token.key, 'user': UserSerializer(user).data}, status=201)
+
+
+def _issue_login_token(user, request):
+    """Mint a fresh DRF token + force a new TOTP session (shared by both login doors)."""
+    token, _ = Token.objects.get_or_create(user=user)
+    if token_expired(token):   # an expired token is dead — issue a fresh one
+        token.delete()
+        token = Token.objects.create(user=user)
+    PlatformSession.objects.filter(token=token).delete()  # a fresh login must pass TOTP again
+    note_sign_in(user)
+    return Response({'token': token.key, 'user': {**UserSerializer(user).data, **auth_extras(user, request)}})
+
+
+def _deleted_account(uname, password):
+    """The deleted account behind a sign-in attempt whose PASSWORD is right,
+    else None. The password is checked on purpose: "this account was deleted"
+    said to whoever typed the name would tell which names were deleted."""
+    uname = (uname or '').strip()
+    if not uname:
+        return None
+    q = Q(email__iexact=uname) if '@' in uname else Q(username__iexact=uname)
+    for user in User.objects.filter(q, deleted_at__isnull=False)[:5]:
+        if isinstance(password, str) and user.check_password(password):
+            return user
+    return None
+
+
+def _nobody_signed_in(uname, password, ip):
+    """What a door answers when nobody signed in."""
+    if _deleted_account(uname, password) is not None:
+        # the password is right: nothing is counted towards a lockout
+        return Response({'detail': DELETED_DETAIL}, status=403)
+    lockout.record_failure(uname, ip)
+    return Response({'detail': 'invalid credentials'}, status=401)
 
 
 @api_view(['POST'])
@@ -138,31 +197,163 @@ def login(request):
                 password=request.data.get('password'),
             )
     if user is None:
-        lockout.record_failure(uname, ip)
-        return Response({'detail': 'invalid credentials'}, status=401)
+        return _nobody_signed_in(uname, request.data.get('password'), ip)
     lockout.clear(uname, ip)
     if user.workspace is not None and not user.workspace.is_active:
         return Response({'detail': 'This workspace is suspended.'}, status=403)
-    token, _ = Token.objects.get_or_create(user=user)
-    if token_expired(token):   # an expired token is dead — issue a fresh one
-        token.delete()
-        token = Token.objects.create(user=user)
-    if user.workspace_id is None:   # a fresh login must pass TOTP again
-        PlatformSession.objects.filter(token=token).delete()
-    return Response({'token': token.key, 'user': {**UserSerializer(user).data, **auth_extras(user, request)}})
+    if is_platform_admin(user):
+        return Response({'detail': 'Platform admins sign in from the admin login page.',
+                         'admin_only': True}, status=403)
+    return _issue_login_token(user, request)
+
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+@throttle_classes([AnonRateThrottle, LoginThrottle])
+def admin_login(request):
+    """Platform-admin door: staff users with no workspace sign in from the
+    slug-prefixed console login page ONLY — workspace users are refused here
+    exactly as platform admins are refused on /auth/login/."""
+    uname = request.data.get('username')
+    uname = uname if isinstance(uname, str) else ''
+    ip = lockout.client_ip(request)
+    if lockout.is_locked(uname, ip):
+        return Response({'error': 'too_many_attempts'}, status=429)
+    user = authenticate(request, username=uname, password=request.data.get('password'))
+    if user is None and '@' in uname:
+        matches = list(
+            User.objects.filter(email__iexact=uname.strip()).values_list('username', flat=True)[:2]
+        )
+        if len(matches) == 1:
+            user = authenticate(request, username=matches[0],
+                                password=request.data.get('password'))
+    if user is None:
+        return _nobody_signed_in(uname, request.data.get('password'), ip)
+    lockout.clear(uname, ip)
+    if not is_platform_admin(user):
+        return Response({'detail': 'This page is for platform administrators only.'},
+                        status=403)
+    return _issue_login_token(user, request)
 
 
 @api_view(['POST'])
 def logout(request):
     """Revoke this user's token server-side — signing out must not leave a
     copied token valid."""
+    ticket = getattr(request, 'impersonation', None)
+    if ticket is not None:
+        # "Sign out" inside "Enter as user" only leaves the customer's
+        # workspace: the person's own sessions must stay signed in
+        _end_impersonation(request, ticket)
+        return Response({'detail': 'impersonation ended'})
     Token.objects.filter(user=request.user).delete()
     return Response({'detail': 'signed out'})
 
 
+def _me_payload(request):
+    data = {**UserSerializer(request.user).data, **auth_extras(request.user, request)}
+    ticket = getattr(request, 'impersonation', None)
+    if ticket is not None:
+        data['impersonation'] = impersonation.info(ticket)
+    # how this person reads dates, numbers and times on screen (the app's
+    # lib/format.ts): inside "Enter as user" it is the person's own, with their screens
+    data['preferences'] = {'format': request.user.format, 'clock': request.user.clock}
+    return data
+
+
 @api_view(['GET'])
 def me(request):
-    return Response({**UserSerializer(request.user).data, **auth_extras(request.user, request)})
+    return Response(_me_payload(request))
+
+
+@api_view(['PUT'])
+@permission_classes([IsAuthenticated, IsOtpSatisfied])
+def preferences(request):
+    """How this person reads dates, numbers and times on screen (the app's
+    lib/format.ts). Their own setting: only the keys sent change, and an
+    unknown value is refused."""
+    body = request.data if hasattr(request.data, 'get') else {}
+    changes = {}
+    for field, allowed in (('format', set(User.Formats.values)), ('clock', set(User.Clocks.values))):
+        value = body.get(field)
+        if value is None:
+            continue
+        if not isinstance(value, str) or value not in allowed:
+            return Response({'detail': f'Unknown {field}.'}, status=400)
+        changes[field] = value
+    if changes:
+        User.objects.filter(pk=request.user.pk).update(**changes)   # the request's user object is stale after this
+    fresh = User.objects.get(pk=request.user.pk)
+    return Response({'format': fresh.format, 'clock': fresh.clock})
+
+
+def _audit_impersonation(request, ticket, action, **meta):
+    """Start and end of "Enter as user" are recorded under the ADMIN's name,
+    never under the person who was entered."""
+    from billing.payments import audit
+    audit(f'platform.impersonate.{action}', ticket.workspace,
+          {'target_user_id': ticket.target.pk, 'target_email': ticket.target.email, **meta},
+          actor=ticket.admin, ip=lockout.client_ip(request) or None)
+
+
+def _end_impersonation(request, ticket):
+    now = timezone.now()
+    was_running = ticket.ended_at is None
+    duration = int((now - ticket.started_at).total_seconds()) if ticket.started_at else 0
+    impersonation.end(ticket, now=now)
+    if was_running:
+        _audit_impersonation(request, ticket, 'end', duration_seconds=duration)
+
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+@throttle_classes([AnonRateThrottle, LoginThrottle])
+def impersonate_start(request):
+    """The new tab of "Enter as user" turns its ticket into a 60-minute
+    session. The ticket is in the body, not a header: it is not a session yet."""
+    ticket = request.data.get('ticket') if hasattr(request.data, 'get') else None
+    row, err = impersonation.start(ticket)
+    if err:
+        return Response({'error': err[0], 'detail': err[1]}, status=400)
+    request.impersonation = row
+    request.user = row.target
+    _audit_impersonation(request, row, 'start')
+    return Response({'user': _me_payload(request)})
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def impersonate_end(request):
+    """The Exit button of the impersonated tab."""
+    ticket = getattr(request, 'impersonation', None)
+    if ticket is None:          # an ordinary session has nothing to leave
+        return Response({'ended': False})
+    _end_impersonation(request, ticket)
+    return Response({'ended': True})
+
+
+USERNAME_RULE = 'Username must be 3-30 characters — letters, numbers and underscores only.'
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated, IsOtpSatisfied])
+def change_username(request):
+    """Settings → Account: change the signed-in user's username.
+    3-30 ASCII letters/digits/underscore, unique (checked case-insensitively
+    so 'Admin' cannot shadow 'admin').  The auth token stays valid — it is
+    keyed by pk, not username."""
+    new = (request.data.get('username') or '').strip()
+    if not re.fullmatch(r'[A-Za-z0-9_]{3,30}', new):
+        return Response({'detail': USERNAME_RULE}, status=400)
+    if new.lower() != request.user.username.lower() and identity.username_is_taken(new):
+        return Response({'detail': identity.TAKEN_USERNAME}, status=409)
+    request.user.username = new
+    try:
+        with transaction.atomic():       # a lost race is rolled back to here, never left half-open
+            request.user.save(update_fields=['username'])
+    except IntegrityError:  # lost a race: another rename or a sign-up took the name between the check and the save
+        return Response({'detail': identity.TAKEN_USERNAME}, status=409)
+    return Response({'username': new, 'detail': 'username updated'})
 
 
 @api_view(['POST'])
@@ -184,6 +375,55 @@ def change_password(request):
     return Response({'detail': 'password updated — sign in again'})
 
 
+# ── workspace-level 2FA (Settings → Two-factor + sign-in OTP) ──────────────
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated, IsOtpSatisfied])
+def user_2fa_status(request):
+    return handle_2fa_status(request)
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated, IsOtpSatisfied])
+def user_2fa_setup(request):
+    return handle_2fa_setup(request, already_detail='Two-factor is already enabled.')
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated, IsOtpSatisfied])
+@throttle_classes([AnonRateThrottle, UserRateThrottle, OtpThrottle])
+def user_2fa_confirm(request):
+    return handle_2fa_confirm(request, already_detail='Two-factor is already enabled.')
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+@throttle_classes([AnonRateThrottle, UserRateThrottle, OtpThrottle])
+def user_2fa_verify(request):
+    return handle_2fa_verify(request, not_enrolled_detail='Two-factor is not enabled.')
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated, IsOtpSatisfied])
+@throttle_classes([AnonRateThrottle, UserRateThrottle, OtpThrottle])
+def user_2fa_disable(request):
+    return handle_2fa_disable(request)
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated, IsOtpSatisfied])
+@throttle_classes([AnonRateThrottle, UserRateThrottle, OtpThrottle])
+def user_2fa_rotate(request):
+    return handle_2fa_rotate_start(request)
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated, IsOtpSatisfied])
+@throttle_classes([AnonRateThrottle, UserRateThrottle, OtpThrottle])
+def user_2fa_rotate_confirm(request):
+    return handle_2fa_rotate_confirm(request)
+
+
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def warmup_token(request):
@@ -191,7 +431,10 @@ def warmup_token(request):
     # A platform admin's DRF token alone must not buy a 12 h super_admin
     # FastAPI session — the mint demands the same satisfied TOTP session
     # (12 h) as every other privileged platform surface (billing.views_platform).
+    # Workspace users with 2FA enabled must likewise have satisfied OTP.
     if is_platform_admin(request.user) and not otp_satisfied(request):
+        return Response({'detail': 'OTP required'}, status=403)
+    if user_2fa_active(request.user) and not token_otp_satisfied(request):
         return Response({'detail': 'OTP required'}, status=403)
     ws = getattr(request.user, 'workspace', None)
     slug = getattr(ws, 'slug', None) or 'default'
@@ -334,10 +577,43 @@ def agent_config(request, agent_key):
 def settings_view(request):
     obj = AppSettings.load()
     if request.method == 'PUT':
-        serializer = SettingsSerializer(obj, data=request.data, partial=True)
+        data_in = request.data
+        company = data_in.get('company') if hasattr(data_in, 'get') else None
+        wanted = company.get('name') if isinstance(company, dict) else None
+        if isinstance(wanted, str) and wanted.strip():
+            # "  Acme   Rockets " → "Acme Rockets": the name as it is kept and shown
+            wanted = ' '.join(wanted.split())
+            # one company, one name: another company's name is never taken twice —
+            # looked at only when the name CHANGES (a name typed long ago that
+            # equals another company's must not block every other setting)
+            if identity.company_key(wanted) != identity.company_key(obj.company_name) \
+                    and identity.company_name_is_taken(wanted, excluding=obj.workspace_id):
+                return Response({'detail': identity.TAKEN_COMPANY}, status=400)
+            data_in = {**data_in, 'company': {**company, 'name': wanted}}
+        serializer = SettingsSerializer(obj, data=data_in, partial=True)
         serializer.is_valid(raise_exception=True)
-        serializer.save()
-        return Response(serializer.data)
+        try:
+            with transaction.atomic():       # a lost race is rolled back to here, never left half-open
+                serializer.save()
+                # the workspace row takes the typed name: one company, one name everywhere
+                identity.sync_company_name(obj)
+        except IntegrityError:  # lost a race: another company took the name between the check and the save
+            return Response({'detail': identity.TAKEN_COMPANY}, status=400)
+        # When seller product details change and no manual target_industries are set,
+        # auto-derive matching buyer industries so searches follow what they sell.
+        if ('services' in request.data or 'company_description' in request.data) and 'target_industries' not in request.data and not (obj.target_industries or '').strip():
+            from .icp import infer_buyer_industries
+            inferred = infer_buyer_industries(obj)[:8]
+            if inferred:
+                obj.target_industries = ', '.join(inferred)
+                obj.save(update_fields=['target_industries', 'updated_at'])
+        data = SettingsSerializer(obj).data
+        # the save took the proper data away while autopilot was on: it went
+        # off with the save, and the person is told (core.lead_gate)
+        went_off = getattr(serializer, 'autopilot_went_off', None)
+        if went_off:
+            data['notice'] = autopilot_went_off_message(went_off)
+        return Response(data)
     return Response(SettingsSerializer(obj).data)
 
 
@@ -370,10 +646,23 @@ def profile_activate(request, profile_id):
     if profile is None:
         return Response({'detail': 'profile not found'}, status=404)
     profile.apply()
-    return Response({
+    settings = AppSettings.load()
+    # the switch rewrote who to find: the same rule as a Settings save — if it
+    # took the proper data away while autopilot was on, autopilot goes off
+    # with it and the person is told (core.lead_gate)
+    went_off = None
+    if settings.runs_enabled:
+        went_off = missing_lead_data(settings) or None
+        if went_off:
+            settings.runs_enabled = False
+            settings.save(update_fields=['runs_enabled', 'updated_at'])
+    data = {
         'profile': SearchProfileSerializer(profile).data,
-        'settings': SettingsSerializer(AppSettings.load()).data,
-    })
+        'settings': SettingsSerializer(settings).data,
+    }
+    if went_off:
+        data['notice'] = autopilot_went_off_message(went_off)
+    return Response(data)
 
 
 # ------------------------------------------------------------------
@@ -605,14 +894,20 @@ def guide(request):
 def chat(request):
     if request.method == 'DELETE':
         deleted, _ = ChatMessage.objects.filter(user=request.user).delete()
-        if request.user.pending_action:
+        # a cleared conversation leaves nothing behind: not the confirmation,
+        # not the Assistant's memory note of it
+        if request.user.pending_action or request.user.chat_memory:
             request.user.pending_action = {}   # the confirmation is no longer visible
-            request.user.save(update_fields=['pending_action'])
+            request.user.chat_memory = {}
+            request.user.save(update_fields=['pending_action', 'chat_memory'])
         return Response({'cleared': True, 'deleted': deleted})
     # first-login setup wizard rides on the chat while it is active — plain
     # Q&A that configures the whole system, then hands over to the Responder.
     # State is PER USER (User.onboarding): every new client login gets the
     # wizard; existing users were marked done in migration 0017.
+    # load() scopes to the caller's workspace (403 for workspace-less
+    # operators via TenantContextMissing) — all_tenants.first() would read
+    # and WRITE another tenant's settings here.
     settings = AppSettings.load()
     from .onboarding import onboarding_reply, onboarding_status, redact_for_history
     if request.method == 'POST':
@@ -855,14 +1150,17 @@ def outreach_status(request):
     today = outbox.local(now).date()
     queued = EmailDraft.objects.filter(status=EmailDraft.Statuses.QUEUED)
     next_due = queued.order_by('scheduled_for').values_list('scheduled_for', flat=True).first()
-    s = AppSettings.load()
+    s = AppSettings.load()  # caller's workspace — never another tenant's row
     mailboxes = [{
         'id': mb.id, 'fromEmail': mb.from_email, 'label': mb.label,
         'sentToday': outbox.sent_on(mb, today), 'cap': outbox.effective_cap(mb, today),
         'dailyCap': mb.daily_cap, 'paused': outbox.is_paused(mb, now), 'isActive': mb.is_active,
     } for mb in Mailbox.objects.all()]
+    drafts_qs = EmailDraft.objects.filter(status=EmailDraft.Statuses.DRAFT)
     return Response({
-        'drafts': EmailDraft.objects.filter(status=EmailDraft.Statuses.DRAFT).count(),
+        'drafts': drafts_qs.count(),
+        'coldDrafts': drafts_qs.filter(sequence_step=0).count(),
+        'followupDrafts': drafts_qs.filter(sequence_step__gt=0).count(),
         'sent': EmailDraft.objects.filter(status=EmailDraft.Statuses.SENT).count(),
         'failed': EmailDraft.objects.filter(status=EmailDraft.Statuses.FAILED).count(),
         'approved': EmailDraft.objects.filter(status=EmailDraft.Statuses.APPROVED).count(),
@@ -872,6 +1170,7 @@ def outreach_status(request):
         'mailboxes': mailboxes,
         'smtpConfigured': smtp_configured() or any(m['isActive'] for m in mailboxes),
         'repliesNeedingAttention': needs_attention_qs().count(),
+        'interestedReplies': needs_attention_qs().filter(classification=Reply.Classes.INTERESTED).count(),
         'repliesTotal': Reply.objects.exclude(classification='').count(),
     })
 
@@ -880,8 +1179,15 @@ def outreach_status(request):
 # MAILBOXES — sending accounts for the outbox (core.outbox)
 # ------------------------------------------------------------------
 
-def _get_mailbox(mailbox_id):
-    return Mailbox.objects.filter(pk=mailbox_id).first()
+def _get_mailbox(request, mailbox_id):
+    """Workspace-scoped mailbox lookup.  A platform admin (staff user with no
+    workspace of their own) only reaches PLATFORM mailboxes (is_platform=True
+    — WarmPulse's own @warmpulse.tech mail shown in the superadmin console);
+    workspace users only reach their own workspace's mailboxes — tenant mail
+    never leaks into the console and platform mail never leaks into a tenant."""
+    if is_platform_admin(getattr(request, 'user', None)):
+        return Mailbox.all_tenants.filter(is_platform=True, pk=mailbox_id).first()
+    return Mailbox.objects.filter(is_platform=False, pk=mailbox_id).first()
 
 
 WARMUP_NOT_CONFIGURED = ('Mailbox is not fully configured — add the SMTP host, username and '
@@ -931,7 +1237,9 @@ def mailboxes(request):
         mb = serializer.save()
         _auto_enroll_warmup(request, mb)
         return Response(MailboxSerializer(mb).data, status=status.HTTP_201_CREATED)
-    return Response(MailboxSerializer(Mailbox.objects.all(), many=True).data)
+    # platform mailboxes (is_platform=True) never appear in a workspace's
+    # Settings → Mailboxes list — they live in the superadmin console only
+    return Response(MailboxSerializer(Mailbox.objects.filter(is_platform=False), many=True).data)
 
 
 @api_view(['POST'])
@@ -964,7 +1272,7 @@ def mailbox_test(request):
 @api_view(['GET', 'PUT', 'PATCH', 'DELETE'])
 @permission_classes([IsWorkspaceAdminOrReadOnly])
 def mailbox_detail(request, mailbox_id):
-    mb = _get_mailbox(mailbox_id)
+    mb = _get_mailbox(request, mailbox_id)
     if mb is None:
         return Response({'detail': 'mailbox not found'}, status=404)
     if request.method == 'DELETE':
@@ -983,7 +1291,7 @@ def mailbox_detail(request, mailbox_id):
 @permission_classes([IsWorkspaceAdmin])
 def mailbox_dns_check(request, mailbox_id):
     from .dns_check import refresh_mailbox_dns
-    mb = _get_mailbox(mailbox_id)
+    mb = _get_mailbox(request, mailbox_id)
     if mb is None:
         return Response({'detail': 'mailbox not found'}, status=404)
     refresh_mailbox_dns(mb)
@@ -994,7 +1302,7 @@ def mailbox_dns_check(request, mailbox_id):
 @permission_classes([IsWorkspaceAdmin])
 def mailbox_resume(request, mailbox_id):
     from .outbox import resume_mailbox
-    mb = _get_mailbox(mailbox_id)
+    mb = _get_mailbox(request, mailbox_id)
     if mb is None:
         return Response({'detail': 'mailbox not found'}, status=404)
     resume_mailbox(mb)
@@ -1012,7 +1320,7 @@ def mailbox_enroll_warmup(request, mailbox_id):
     bridge JWT — see core.warmup_enroll. Idempotent by email address.
     """
     from .warmup_enroll import WarmupEnrollError, enroll_mailbox
-    mb = _get_mailbox(mailbox_id)
+    mb = _get_mailbox(request, mailbox_id)
     if mb is None:
         return Response({'detail': 'mailbox not found'}, status=404)
     if not mb.configured():   # nothing to forward — refuse before any bridge call
@@ -1057,16 +1365,23 @@ def warmpulse_sync(request):
 @permission_classes([IsWorkspaceAdmin])
 def webmail_accounts(request):
     """One row per configured() Mailbox with its INBOX unread count.
-    An unreachable account degrades to unread=null — the list never 500s."""
+    An unreachable account degrades to unread=null — the list never 500s.
+    A platform admin (no workspace) gets the PLATFORM mailboxes only
+    (is_platform=True — the console Mail page); workspace users get their
+    own workspace's mailboxes only — the two never mix."""
     from . import webmail
-    return Response(webmail.list_accounts())
+    if is_platform_admin(request.user):
+        scoped = Mailbox.all_tenants.filter(is_platform=True)
+    else:
+        scoped = Mailbox.objects.filter(is_platform=False)
+    return Response(webmail.list_accounts(scoped))
 
 
 @api_view(['GET'])
 @permission_classes([IsWorkspaceAdmin])
 def webmail_folders(request, mailbox_id):
     from . import webmail
-    mb = _get_mailbox(mailbox_id)
+    mb = _get_mailbox(request, mailbox_id)
     if mb is None:
         return Response({'detail': 'mailbox not found'}, status=404)
     try:
@@ -1080,7 +1395,7 @@ def webmail_folders(request, mailbox_id):
 def webmail_messages(request, mailbox_id):
     """Envelope page (?folder=INBOX&page=1&query=) — BODY.PEEK, read-only."""
     from . import webmail
-    mb = _get_mailbox(mailbox_id)
+    mb = _get_mailbox(request, mailbox_id)
     if mb is None:
         return Response({'detail': 'mailbox not found'}, status=404)
     try:
@@ -1097,7 +1412,7 @@ def webmail_messages(request, mailbox_id):
 def webmail_message(request, mailbox_id):
     """Full message (?folder=&uid=) — the BODY[] fetch sets \\Seen."""
     from . import webmail
-    mb = _get_mailbox(mailbox_id)
+    mb = _get_mailbox(request, mailbox_id)
     if mb is None:
         return Response({'detail': 'mailbox not found'}, status=404)
     uid = request.query_params.get('uid')
@@ -1117,7 +1432,7 @@ def webmail_send(request, mailbox_id):
     """Send from one connected mailbox ({to, subject, body_html, in_reply_to?})
     over the mailer SMTP helpers; the Sent-folder APPEND is best-effort."""
     from . import webmail
-    mb = _get_mailbox(mailbox_id)
+    mb = _get_mailbox(request, mailbox_id)
     if mb is None:
         return Response({'detail': 'mailbox not found'}, status=404)
     to = (request.data.get('to') or '').strip()
@@ -1139,7 +1454,7 @@ def webmail_send(request, mailbox_id):
 def webmail_mark(request, mailbox_id):
     """{folder, uids[], action: seen|unread|flagged|trash} → {ok: count}."""
     from . import webmail
-    mb = _get_mailbox(mailbox_id)
+    mb = _get_mailbox(request, mailbox_id)
     if mb is None:
         return Response({'detail': 'mailbox not found'}, status=404)
     action = request.data.get('action')
@@ -1172,7 +1487,14 @@ def pipeline_status_view(request):
 @permission_classes([IsWorkspaceAdmin])
 def pipeline_run(request):
     """Start one cycle.  Default: background thread → 202 and the UI polls
-    /pipeline/status/.  ?wait=1 runs synchronously (scripts)."""
+    /pipeline/status/.  ?wait=1 runs synchronously (scripts).
+
+    422 when the workspace has no proper data (company name, what it sells,
+    who to find): lead finding stays off until the setup is complete — the
+    reply says what is missing."""
+    gate = lead_fetch_status()
+    if not gate['ready']:
+        return Response({'detail': gate['message'], 'missing': gate['missing']}, status=422)
     triggered_by = request.data.get('triggeredBy', 'manual')
     busy = Response({'detail': 'A cycle is already running — results appear when it finishes.'},
                     status=409)
@@ -1191,3 +1513,41 @@ def pipeline_run(request):
 def pipeline_runs(request):
     runs = PipelineRun.objects.all()[:20]
     return Response(PipelineRunSerializer(runs, many=True).data)
+
+
+# ── admin secret slug ─────────────────────────────────────────────────────
+
+import re
+
+
+def _log_wrong_slug_attempt(tried_slug, ip):
+    """Record a wrong 6-digit admin slug hit — summarized in the weekly digest
+    (management command send_slug_report, run by the VPS cron on Mondays)."""
+    from .models import SlugAttempt
+    SlugAttempt.objects.create(slug=tried_slug[:10], ip=(ip or '')[:45])
+
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+@throttle_classes([AdminSlugThrottle])
+def admin_slug_check(request):
+    """Check a 6-digit slug. Valid → {valid:true}; wrong → log attempt + {valid:false}.
+    Attempts are emailed as a weekly digest (cron → send_slug_report)."""
+    ip = request.META.get('HTTP_X_FORWARDED_FOR', '').split(',')[0].strip() or \
+         request.META.get('REMOTE_ADDR', 'unknown')
+    # wrong-slug lockout: 10+ hits from one IP in 15 min → 429 for the rest of the window
+    since = timezone.now() - timedelta(minutes=15)
+    if SlugAttempt.objects.filter(ip=ip, created_at__gte=since).count() >= 10:
+        return Response({'error': 'too_many_attempts'}, status=429)
+    slug = str(request.data.get('slug', '')).strip()
+    if not re.fullmatch(r'\d{6}', slug):
+        return Response({'valid': False, 'detail': 'Not a 6-digit slug.'}, status=400)
+    s = AppSettings.all_tenants.first()
+    if s and s.admin_slug and slug == s.admin_slug:
+        return Response({'valid': True})
+    # wrong slug → log for the weekly digest + 404 response
+    try:
+        _log_wrong_slug_attempt(slug, ip)
+    except Exception:
+        pass  # logging failure must never block the response
+    return Response({'valid': False}, status=404)

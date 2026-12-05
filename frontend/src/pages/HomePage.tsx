@@ -9,10 +9,10 @@ import { EmptyState, LoadError, Skeleton, StaleNotice } from '../components/feed
 import { IconBuilding, IconCheck } from '../components/icons';
 import { PageHeader } from '../components/ui';
 import { getDrafts, getLeads, getSettings, getTemplates, isDemo } from '../lib/api';
-import { greeting, plural, timeAgo } from '../lib/format';
+import { fmtNumber, greeting, plural, timeAgo } from '../lib/format';
 import { useAsync } from '../lib/hooks';
 import { navigate } from '../lib/router';
-import { useWorkspaceStatus } from '../lib/status';
+import { leadFetchBlock, leadFetchFixSection, useWorkspaceStatus } from '../lib/status';
 import type { Lead, SettingsSection } from '../lib/types';
 
 /** HOME — Liquid-glass bento overview: status, KPIs, approvals, newest leads, checklist. */
@@ -64,7 +64,7 @@ export function HomePage() {
       id: 'stat-waiting',
       colSpan: 1,
       rowSpan: 1,
-      onClick: () => navigate('approvals'),
+      onClick: () => navigate('todo', 'approvals'),
       className: `stat-card bento-stat${waiting > 0 ? ' highlight' : ''}`,
       title: 'Waiting for you',
       content: (
@@ -79,7 +79,7 @@ export function HomePage() {
       id: 'stat-delivered',
       colSpan: 1,
       rowSpan: 1,
-      onClick: () => navigate('approvals'),
+      onClick: () => navigate('todo', 'approvals'),
       className: 'stat-card bento-stat',
       title: 'Emails delivered',
       content: <StatBody label="Emails delivered" value={drafts.data ? delivered : null} note="Sent from mailboxes" />,
@@ -93,7 +93,7 @@ export function HomePage() {
         <>
           <div className="panel-head">
             <h2 className="section-title">Waiting for your approval</h2>
-            <button className="link-btn" onClick={() => navigate('approvals')}>
+            <button className="link-btn" onClick={() => navigate('todo', 'approvals')}>
               Open Approvals →
             </button>
           </div>
@@ -131,7 +131,7 @@ export function HomePage() {
               getItemKey={(l) => l.id}
               onItemSelect={(l) => setOpenLead(l)}
               animation="pop"
-              theme="dark"
+              theme="light"
               frame={false}
               width="100%"
               maxHeight={360}
@@ -175,7 +175,7 @@ export function HomePage() {
         flexibleRows
         gap={14}
         radius={18}
-        theme="dark"
+        theme="light"
         glowColor="#fb923c"
         enableBorderGlow
         enableSpotlight
@@ -204,9 +204,12 @@ export function HomePage() {
 function StatusHero() {
   const { pipeline } = useWorkspaceStatus();
   const summary = useAutopilotSummary(isDemo());
+  const gate = leadFetchBlock(pipeline);
   const last = pipeline?.lastRun;
   return (
-    <section className={`status-hero status-hero--bento tone-${summary.tone}`} aria-live="polite">
+    // while the setup has no proper data this tile IS the notice (lead-gate-note):
+    // it says what is missing and takes the owner straight to the fix
+    <section className={`status-hero status-hero--bento tone-${summary.tone}${gate ? ' lead-gate-note' : ''}`} aria-live="polite">
       <span className={`status-dot dot-${summary.tone}${summary.pulse ? ' dot-pulse' : ''}`} aria-hidden />
       <div className="status-hero-text">
         <strong>{summary.label}</strong>
@@ -224,9 +227,15 @@ function StatusHero() {
           <span className="dim">No searches yet</span>
         )}
       </div>
-      <button className="btn btn-ghost btn-sm" onClick={() => navigate('activity')}>
-        Details
-      </button>
+      {gate ? (
+        <button className="btn btn-primary btn-sm" onClick={() => navigate('settings', leadFetchFixSection(gate))}>
+          Add what's missing
+        </button>
+      ) : (
+        <button className="btn btn-ghost btn-sm" onClick={() => navigate('activity')}>
+          Details
+        </button>
+      )}
     </section>
   );
 }
@@ -242,7 +251,7 @@ function StatBody({
 }) {
   return (
     <div className="stat-bento-body">
-      <span className="stat-value">{value ?? '–'}</span>
+      <span className="stat-value">{fmtNumber(value) || '–'}</span>
       <span className="stat-label">{label}</span>
       {note && <small className="stat-note">{note}</small>}
     </div>
@@ -256,16 +265,23 @@ function SetupChecklist() {
   const templates = useAsync(getTemplates);
   if (!settings.data || !templates.data || !outreach) return null;
   const s = settings.data;
+  // the first two are what lead finding needs (core.lead_gate): until they are
+  // done, "Find leads now" stays off — so "done" here means the same thing
   const items: { done: boolean; label: string; hint: string; section: SettingsSection }[] = [
-    { done: !!s.company.name, label: 'Tell us about your business', hint: 'Name, website and what you sell', section: 'business' },
     {
-      done: s.targeting.countries.length + s.targeting.cities.length + s.targeting.industries.length > 0,
+      done: !!s.company.name && s.company.services.length > 0,
+      label: 'Tell us about your business',
+      hint: 'Your name and what you sell — press Fetch next to your website and the assistant fills it in',
+      section: 'business',
+    },
+    {
+      done: s.targeting.icpMode === 'agency' || s.targeting.industries.length > 0,
       label: 'Choose who to find',
-      hint: 'Places and kinds of businesses',
+      hint: 'Fetch fills this in too — or pick the kinds of businesses to look for',
       section: 'targeting',
     },
     { done: outreach.smtpConfigured, label: 'Connect your email', hint: 'So approved emails are delivered', section: 'email' },
-    { done: !!s.aiKey.apiKey, label: 'Add an AI key', hint: 'For research summaries and personal emails', section: 'advanced' },
+    { done: !!s.aiKey.ready || !!s.aiKey.builtinAvailable, label: 'Turn on the AI', hint: 'For research summaries and personal emails', section: 'advanced' },
     { done: templates.data.length > 0, label: 'Write your email template', hint: 'The base every email starts from', section: 'templates' },
   ];
   const remaining = items.filter((i) => !i.done);
@@ -291,7 +307,7 @@ function SetupChecklist() {
           if (!i.done) navigate('settings', i.section);
         }}
         animation="slide"
-        theme="dark"
+        theme="light"
         frame={false}
         width="100%"
         maxHeight="none"

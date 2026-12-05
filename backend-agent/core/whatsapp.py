@@ -1,4 +1,4 @@
-"""WhatsApp — opt-in, via the open-wa sidecar (whatsapp-sidecar/).
+"""WhatsApp — opt-in, via the self-hosted OpenWA gateway (rmyndharis/OpenWA).
 
 Unofficial WhatsApp automation can get the number banned, so:
   * off by default (AppSettings.whatsapp_enabled);
@@ -29,7 +29,6 @@ W = WhatsAppMessage.Statuses
 TIMEOUT = 15
 JITTER_MIN, JITTER_MAX = 60, 240
 RETRY_AFTER = timedelta(minutes=10)
-SECRET_HEADER = 'X-Sidecar-Secret'
 DISABLED_ERROR = 'WhatsApp sending is turned off in Settings → WhatsApp.'
 UNREACHABLE_ERROR = 'WhatsApp helper is not reachable — will retry. Check Settings → WhatsApp.'
 
@@ -83,55 +82,124 @@ def wa_me_link(phone, text):
 
 
 # ------------------------------------------------------------------
-# Sidecar client
+# OpenWA gateway client (github.com/rmyndharis/OpenWA)
 # ------------------------------------------------------------------
 
-def _call(method, path, s=None, **kw):
+OPENWA_SESSION = 'sales'          # the one session this product drives
+API_KEY_HEADER = 'X-API-Key'
+# OpenWA session statuses; 'ready' is the only one that can send
+_CONNECTED_STATES = {'ready'}
+
+
+class _SessionMissing(SidecarError):
+    """Gateway is up but our session doesn't exist yet (first run)."""
+
+
+def _openwa(method, path, s=None, **kw):
     s = s or AppSettings.load()
     base = (s.whatsapp_sidecar_url or '').rstrip('/')
     if not base:
         raise SidecarError('No WhatsApp helper address set.')
     try:
-        resp = requests.request(method, base + path, headers={SECRET_HEADER: s.whatsapp_secret or ''},
+        resp = requests.request(method, f'{base}/api{path}',
+                                headers={API_KEY_HEADER: s.whatsapp_secret or ''},
                                 timeout=TIMEOUT, **kw)
     except requests.RequestException as exc:
         raise SidecarError(UNREACHABLE_ERROR) from exc
     if resp.status_code == 401:
-        raise SidecarError('The WhatsApp helper refused our secret — check it in Settings.')
+        raise SidecarError('The WhatsApp helper refused our key — check it in Settings.')
     try:
         data = resp.json()
     except ValueError:
         data = {}
+    if resp.status_code == 404:
+        raise _SessionMissing('session not found')
     if resp.status_code >= 400:
-        raise SidecarError((data.get('error') if isinstance(data, dict) else '') or
+        raise SidecarError((data.get('message') if isinstance(data, dict) else '') or
                            f'WhatsApp helper error ({resp.status_code}).')
     return data
+
+
+def _session_id(s=None, ensure=False):
+    """OpenWA session routes take the session's UUID, not its name — resolve
+    our named session from the list. ensure=True creates it when missing."""
+    def find():
+        rows = _openwa('GET', '/sessions', s)
+        rows = rows if isinstance(rows, list) else rows.get('items', [])
+        for row in rows:
+            if row.get('name') == OPENWA_SESSION:
+                return row.get('id')
+        return None
+    sid = find()
+    if sid is None and ensure:
+        try:
+            _openwa('POST', '/sessions', s, json={'name': OPENWA_SESSION})
+        except SidecarError:
+            pass              # 409 = already exists
+        sid = find()
+        if sid:
+            _start_session(sid, s)
+    return sid
+
+
+def _start_session(sid, s=None):
+    """A 'created' session produces no QR until started — kick it once."""
+    try:
+        _openwa('POST', f'/sessions/{sid}/start', s)
+    except SidecarError:
+        pass                  # already running / starting
+
+
+def _ensure_session(s=None):
+    """First contact creates + starts the session so a QR becomes available."""
+    return _session_id(s, ensure=True)
 
 
 def sidecar_status(s=None):
     """{'reachable', 'state', 'connected', 'error'} — never raises."""
     try:
-        data = _call('GET', '/status', s)
-        return {'reachable': True, 'state': data.get('state', ''),
-                'connected': bool(data.get('connected')), 'error': ''}
+        sid = _session_id(s, ensure=True)
+        if not sid:
+            return {'reachable': True, 'state': 'initializing', 'connected': False, 'error': '',
+                    'phone': '', 'pushName': '', 'connectedAt': ''}
+        data = _openwa('GET', f'/sessions/{sid}', s)
+        state = data.get('status', '')
+        if state == 'created':
+            _start_session(sid, s)
+            state = 'initializing'
+        return {'reachable': True, 'state': state,
+                'connected': state in _CONNECTED_STATES, 'error': '',
+                # identity — the Settings page shows WHO is linked
+                'phone': data.get('phone') or '',
+                'pushName': data.get('pushName') or '',
+                'connectedAt': data.get('connectedAt') or ''}
     except SidecarError as exc:
-        return {'reachable': False, 'state': '', 'connected': False, 'error': str(exc)}
+        return {'reachable': False, 'state': '', 'connected': False, 'error': str(exc),
+                'phone': '', 'pushName': '', 'connectedAt': ''}
 
 
 def sidecar_qr(s=None):
     """{'qr': data-url or '', 'error'} — the login QR to scan with the phone."""
     try:
-        data = _call('GET', '/qr', s)
-        return {'qr': data.get('qr') or '', 'error': ''}
+        sid = _session_id(s, ensure=True)
+        if not sid:
+            return {'qr': '', 'error': 'session not found'}
+        data = _openwa('GET', f'/sessions/{sid}/qr', s)
+        return {'qr': data.get('qrCode') or '', 'error': ''}
     except SidecarError as exc:
         return {'qr': '', 'error': str(exc)}
 
 
 def sidecar_send(to, text, s=None):
-    data = _call('POST', '/send', s, json={'to': to, 'text': text})
-    if not data.get('ok', True):
-        raise SidecarError(data.get('error') or 'WhatsApp did not accept the message.')
-    return data
+    sid = _session_id(s, ensure=True)
+    if not sid:
+        raise SidecarError('WhatsApp session is not ready yet — try again in a minute.')
+    chat = re.sub(r'\D', '', to or '')
+    if not 8 <= len(chat) <= 15:
+        raise SidecarError('Not a valid WhatsApp number.')
+    _openwa('POST', f'/sessions/{sid}/messages/send-text', s,
+            json={'chatId': f'{chat}@c.us', 'text': text})
+    return {'ok': True}
 
 
 # ------------------------------------------------------------------

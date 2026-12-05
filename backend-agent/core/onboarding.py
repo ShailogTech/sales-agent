@@ -5,18 +5,30 @@ normal language, each answer is parsed and applied to the live settings
 immediately.  Progress is stored PER USER (User.onboarding) so every new
 client login gets the wizard — existing users were marked done in migration
 0017 and are never hijacked.  Works with zero AI key (pure heuristics for
-the standard steps; the ICP step uses the LLM when available for sharper
-extraction, and falls back to storing the raw text).
+    the standard steps; the ICP step uses the LLM when available for sharper
+    extraction, and falls back to storing the raw text).
+
+    Pasting the DOMAIN instead of a company name is the shortcut: the local
+    model reads the site and fills both cards (core.business_profile).
 
     onboarding_status(user, settings)  → is the wizard active + current question
     onboarding_reply(text, user, settings) → parse one answer, apply, advance
 """
 
 import json
+import logging
 import re
 
+from . import identity
+from .ai import llm_available
+from .business_profile import CATALOGUE, BadUrl, apply_profile, plan_targeting, profile_from_domain
+from .icp import agency_mode, buyer_industries
+from .lead_gate import missing_lead_data
 from .permissions import is_privileged
 from .models import AppSettings, SearchProfile
+
+log = logging.getLogger(__name__)
+
 
 # ------------------------------------------------------------------
 # Country aliases — chat answers like "us, uk" must map onto the region
@@ -56,8 +68,10 @@ EMAIL_RE = re.compile(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}')
 
 STEPS = [
     ('company', True,
-     'First — what should I call your company? Just the name is perfect.',
-     'e.g. "Support Icon"'),
+     'First — what should I call your company? Just the name is perfect.\n'
+     'Shortcut: paste your WEBSITE instead (e.g. yourcompany.com) and I\'ll read it '
+     'and fill everything in for you.',
+     'e.g. "Support Icon" — or "supporticon.com"'),
     ('services', True,
      'Nice! What do you sell? A few words are enough — I use this to write '
      'your outreach emails and pick the right leads.',
@@ -91,6 +105,80 @@ STEPS = [
      'hello@yourdomain.com:apppassword or "skip"'),
 ]
 
+DOMAIN_ANSWER = re.compile(
+    r'^(?:https?://)?(?:www\.)?([a-z0-9][a-z0-9-]*\.[a-z]{2,}(?:\.[a-z]{2,})?)/?$',
+    re.I)
+
+
+def _try_domain_autofill(text, settings, user, answers, step):
+    """The owner pasted their DOMAIN at an early step — the AI reads the site
+    and fills BOTH setup cards in one shot: the business (name, website, what
+    it sells, address) and who to find (kinds of buyers; the country comes
+    from the domain itself). Returns the bot's reply, or None when the answer
+    wasn't a domain.
+
+    Nothing is guessed: a site that can't be read is said so and the same
+    question is asked again; answers the owner typed by hand always beat
+    the homepage.
+    """
+    m = DOMAIN_ANSWER.match(text.strip())
+    if not m:
+        return None
+    domain = m.group(1).lower()
+    at_website_step = STEP_KEYS[step] == 'website'
+
+    def website_only(note):
+        # the question was only "what's your website?" — the answer stands
+        # even when the page can't be read; the rest is asked the normal way
+        settings.company_website = domain
+        settings.save(update_fields=['company_website', 'updated_at'])
+        answers['website'] = domain
+        _save_state(user, step=3, answers=answers)
+        return (f'Got it — I saved {domain}, but {note}, '
+                "so I'll ask the rest the normal way.\n\n" + _question_message(3))
+
+    try:
+        profile = profile_from_domain(domain)
+    except BadUrl as exc:
+        reason = str(exc).rstrip('.')
+        if at_website_step:
+            return website_only(f'I couldn\'t read the page ({reason})')
+        return (f"I couldn't read {domain} ({reason}) — so I haven't "
+                'guessed anything. Check the address and paste it again, or just answer:\n\n'
+                + _question_message(step))
+    except Exception:
+        log.exception('Website read failed for %s', domain)
+        if at_website_step:
+            return website_only("I couldn't read the page just now")
+        return (f"I couldn't read {domain} right now — so I haven't guessed anything. "
+                'Paste it again in a moment, or just answer:\n\n' + _question_message(step))
+
+    if answers.get('company'):
+        profile['name'] = ''           # typed by hand — keep the owner's words
+    if answers.get('services'):
+        profile['services'] = []
+    lines = apply_profile(settings, profile)
+    answers['website'] = domain
+    filled = '\n'.join(f'  • {line}' for line in lines)
+    leads = [i for i in (profile.get('target_industries') or []) if i]
+    if leads:
+        # who to find + country are answered; the model is working, so only
+        # the mailbox is left (without one, the key question comes first)
+        step = 7 if llm_available() else 6
+        _save_state(user, step=step, answers=answers)
+        return ('I read your website and filled in both setup cards for you —\n' + filled
+                + '\n\nNot quite right? You can change any of it later in Settings → '
+                  'Your business and Who to find.\n\n' + _question_message(step))
+    _save_state(user, step=3, answers=answers)   # who to find is still open
+    if profile.get('customer_type') == 'individuals':
+        why = ('It looks like your customers are individual people, not companies — '
+               "so I haven't picked any companies to look for.")
+    else:
+        why = "I couldn't work out who buys from you, so I need to ask."
+    return ('I read your website and filled in your business details —\n' + filled
+            + '\n\n' + why + '\n\n' + _question_message(3))
+
+
 STEP_KEYS = [s[0] for s in STEPS]
 
 KEEP_RE = re.compile(r'^(keep|yes|ok|okay|fine|use it|sure)$')
@@ -115,6 +203,16 @@ def _save_state(user, **patch):
     state.update(patch)
     user.onboarding = state
     user.save(update_fields=['onboarding'])
+    # setup finished → the workspace's autopilot may start running (new
+    # workspaces are born PAUSED so nothing scrapes before configuration).
+    # ONLY with proper data: finishing - or skipping - the wizard with
+    # nothing typed used to switch it on too, and an empty workspace then
+    # went looking for leads (core.lead_gate).
+    # get_or_create first: a fresh workspace may have no settings row yet.
+    if patch.get('done') and getattr(user, 'workspace_id', None):
+        settings, _ = AppSettings.all_tenants.get_or_create(workspace_id=user.workspace_id)
+        ready = not missing_lead_data(settings)
+        AppSettings.all_tenants.filter(workspace_id=user.workspace_id).update(runs_enabled=ready)
     return state
 
 
@@ -379,15 +477,89 @@ def _apply_icp(text, settings):
 # The wizard turn — parse the current answer, apply, advance
 # ------------------------------------------------------------------
 
+def _catalogue_kind(item):
+    """Is this a kind of organisation from the buyer catalogue
+    ("universities" is, "journal publishing" is not)?"""
+    item = item.strip().lower()
+    if not item:
+        return False
+    stem = item[:5]
+    return any(item in kind or kind in item or (len(item) >= 5 and kind.startswith(stem))
+               for kind in (k.lower() for k in CATALOGUE))
+
+
+def _target_list_answer(text, settings, user, answers):
+    """The owner answered "who should I find?" with a LIST. Mostly kinds of
+    organisations: that IS who to find. Mostly things the company sells:
+    they are added to What you sell and the model works out who buys them -
+    the next step is done for the owner, not just named back to them.
+    Returns None when the answer is not a list."""
+    items = _parse_services(text)
+    if len(items) < 2:
+        return None
+    if sum(1 for item in items if _catalogue_kind(item)) * 2 >= len(items):
+        settings.icp_mode = 'buyer'
+        settings.target_industries = ', '.join(items)
+        settings.save(update_fields=['icp_mode', 'target_industries', 'updated_at'])
+        answers['target_mode'] = 'buyer'
+        _save_state(user, step=4, answers=answers)
+        return f'Understood — I\'ll look for: {", ".join(items)}.\n\n' + _question_message(4)
+
+    known = {s.lower() for s in (settings.services or [])}
+    added = [item for item in items if item.lower() not in known]
+    settings.services = list(settings.services or []) + added
+    settings.save(update_fields=['services', 'updated_at'])
+    answers['services'] = list(settings.services)
+    plan = plan_targeting(about=', '.join(items))
+    if not plan or not plan['buyers']:
+        return ('Got it — I noted what you sell, but I couldn\'t work out who buys from you. '
+                'What kinds of businesses should I look for? Name a few.')
+    settings.icp_mode = 'buyer'
+    settings.target_industries = ', '.join(plan['buyers'])
+    if plan['countries']:
+        settings.target_countries = ', '.join(plan['countries'])
+    if plan['ideal']:
+        settings.icp_notes = plan['ideal']
+    settings.save(update_fields=['icp_mode', 'target_industries', 'target_countries',
+                                 'icp_notes', 'updated_at'])
+    answers['target_mode'] = 'buyer'
+    _save_state(user, step=4, answers=answers)
+    noted = 'Got it — I added them to What you sell.' if added else 'Got it.'
+    why = f' {plan["ideal"].rstrip(".")}' if plan['ideal'] else ''
+    return (f'{noted} From that, the businesses most likely to buy from you are: '
+            f'{", ".join(plan["buyers"])}.{why}\n'
+            'You can change them in Settings → Who to find.\n\n' + _question_message(4))
+
+
 def _question_message(step_index, prefix=''):
     key, _req, question, hint = STEPS[step_index]
     text = f'{prefix}{question}\n({hint})' if hint else f'{prefix}{question}'
     return text
 
 
+def _work_out_who_to_find(settings):
+    """"buyers → India → skip" leaves Who to find empty. Work it out from
+    what the company sells and SAVE it; returns what was saved ('' when
+    nothing could be). The search never guesses who to find (core.lead_gate),
+    so without this the wizard would end with lead finding switched off."""
+    if agency_mode(settings) or buyer_industries(settings) or not settings.services:
+        return ''
+    plan = plan_targeting(about=', '.join(settings.services))
+    if not plan or not plan['buyers']:
+        return ''
+    settings.target_industries = ', '.join(plan['buyers'])
+    if plan['countries'] and not (settings.target_countries or '').strip():
+        settings.target_countries = ', '.join(plan['countries'])
+    if plan['ideal'] and not settings.icp_notes:
+        settings.icp_notes = plan['ideal']
+    settings.save(update_fields=['target_industries', 'target_countries', 'icp_notes', 'updated_at'])
+    return settings.target_industries
+
+
 def _finish(settings, user):
     """Wizard complete: snapshot the chat-set targeting as the active
     profile so one-click switching starts from a true picture."""
+    who = _work_out_who_to_find(settings)
     _save_state(user, done=True)
     answers = _load_state(user).get('answers') or {}
     profile, _ = SearchProfile.objects.get_or_create(
@@ -400,8 +572,20 @@ def _finish(settings, user):
     SearchProfile.objects.exclude(pk=profile.pk).update(is_active=False)
     profile.is_active = True
     profile.save()
+    if missing_lead_data(settings):
+        # the same rule _save_state used to leave autopilot off: the setup is incomplete
+        return (
+            'That\'s the questions done — but I can\'t find leads for you yet: who to find is '
+            'not set, so lead finding is switched off. Tell me which kinds of businesses buy '
+            'from you, or say "who should I find?" and I\'ll work it out from your website. '
+            'You can also add it in Settings → Who to find.'
+        )
+    head = 'That\'s everything — you\'re set up! 🎉 '
+    if who:
+        head += (f'I worked out who to find from what you sell: {who}. '
+                 'Change it any time in Settings → Who to find. ')
     return (
-        'That\'s everything — you\'re set up! 🎉 Here\'s what I\'ll do: discover '
+        head + 'Here\'s what I\'ll do: discover '
         f'{answers.get("target_mode", "buyer") == "agency" and "agency partners" or "buyer businesses"} '
         f'in {settings.target_countries or "a worldwide sweep"}, draft the outreach emails, and wait '
         'for your approval before anything sends. '
@@ -454,11 +638,19 @@ def onboarding_reply(text, user, settings=None):
     if key == 'company':
         if re.match(r'^\s*(hi|hello|hey|vanakkam)\b', lowered) or text.strip().endswith('?'):
             return 'Hi! Before anything else — what should I call your company? Just the name is perfect.'
+        auto = _try_domain_autofill(text, settings, user, answers, step)
+        if auto:
+            return auto
         name = _clean_name(text)
         if len(name) < 2:
             return 'Hmm, I didn\'t catch a name — what should I call your company?'
+        if identity.company_name_is_taken(name, excluding=settings.workspace_id):
+            # one company, one name (core.identity): the step is asked again
+            return (f'"{name}" is already the name of another company on WarmPulse. '
+                    'Tell me a different name for yours — just the name is perfect.')
         settings.company_name = name
         settings.save(update_fields=['company_name', 'updated_at'])
+        identity.sync_company_name(settings)      # the workspace row takes the typed name
         answers['company'] = name
         _save_state(user, step=1, answers=answers)
         return _question_message(1, prefix=f'Nice to meet you, {name}! 👋 ')
@@ -474,6 +666,9 @@ def onboarding_reply(text, user, settings=None):
         return _question_message(2)
 
     if key == 'website':
+        auto = _try_domain_autofill(text, settings, user, answers, step)
+        if auto:
+            return auto
         domain = _parse_website(text)
         if not domain:
             return 'That doesn\'t look like a domain — try something like "yourcompany.com".'
@@ -486,6 +681,9 @@ def onboarding_reply(text, user, settings=None):
     if key == 'target':
         mode = _parse_target(text)
         if mode is None:
+            listed = _target_list_answer(text, settings, user, answers)
+            if listed:
+                return listed
             return ('Is it businesses that BUY what you sell, or other agencies to partner with? '
                     'Say "buyers" or "agencies".')
         settings.icp_mode = mode

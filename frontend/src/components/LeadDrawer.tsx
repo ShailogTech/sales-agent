@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { draftLeadEmail, getEnrollments, optOutWhatsApp, stopEnrollment } from '../lib/api';
 import { useAsync } from '../lib/hooks';
+import { fmtDate } from '../lib/format';
 import { navigate } from '../lib/router';
 import type { EmailDraft, Enrollment, Lead } from '../lib/types';
 import { AnimatedList } from './AnimatedList';
@@ -66,7 +67,7 @@ export function LeadDrawer({
       onClose={onClose}
       footer={
         waiting ? (
-          <button className="btn btn-primary" onClick={() => navigate('approvals')}>
+          <button className="btn btn-primary" onClick={() => navigate('todo', 'approvals')}>
             Review the waiting email
           </button>
         ) : (
@@ -123,7 +124,7 @@ export function LeadDrawer({
             itemClassName="finding-item"
             getItemKey={(f, i) => `${i}-${f.issue}`}
             animation="slide"
-            theme="dark"
+            theme="light"
             frame={false}
             width="100%"
             maxHeight={260}
@@ -152,7 +153,7 @@ export function LeadDrawer({
             itemClassName="drawer-draft-item"
             getItemKey={(d) => d.id}
             animation="slide"
-            theme="dark"
+            theme="light"
             frame={false}
             width="100%"
             maxHeight={240}
@@ -221,7 +222,7 @@ function FollowupProgress({ leadId }: { leadId: number }) {
           Step {enr.currentStep} of {enr.totalSteps}
         </span>
         {live && enr.nextDueAt && (
-          <small className="dim">next on {new Date(enr.nextDueAt).toLocaleDateString()}</small>
+          <small className="dim">next on {fmtDate(enr.nextDueAt)}</small>
         )}
       </div>
       {enr.stopReason && <small className="dim">{enr.stopReason}</small>}

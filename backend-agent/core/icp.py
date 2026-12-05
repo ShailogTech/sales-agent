@@ -15,8 +15,11 @@ and answers three questions for the pipeline:
     3.  looks_like_competitor(...)→ fast heuristic gate applied to every
                                     discovered lead, works with NO AI key
 
-The user can override the industry list any time in Settings → Lead
-Targeting (target_industries) — those are used verbatim.
+The user sets the industry list in Settings → Who to find (target_industries)
+— or the model's reading of the website is saved there (core.business_profile)
+— and only that is searched. There is no built-in list for buyers and no
+guessing: without a saved list nothing is searched (core.lead_gate keeps
+lead finding off until the setup is complete).
 """
 
 import re
@@ -83,44 +86,6 @@ COMPETITOR_PATTERNS = [re.compile(p, re.I) for p in (
     r'consultancy|partner)\b',
 )]
 
-# --- Buyer industries --------------------------------------------------------
-# Operating businesses that BUY web design / marketing / software — the
-# industries discovery actually searches.  Local, SMB-heavy, worldwide.
-BUYER_INDUSTRIES = [
-    'dental clinic', 'medical clinic', 'veterinary clinic', 'physiotherapy clinic',
-    'boutique hotel', 'resort', 'fitness studio', 'gym', 'yoga studio',
-    'restaurant', 'cafe', 'bakery', 'catering service',
-    'boutique law firm', 'accounting firm', 'insurance agency', 'real estate agency',
-    'construction company', 'architecture studio', 'interior design studio',
-    'landscaping company', 'cleaning service company', 'security services company',
-    'driving school', 'coaching center', 'playschool', 'daycare center',
-    'beauty salon', 'spa', 'tattoo studio', 'photography studio',
-    'event management company', 'travel agency', 'tour operator',
-    'car dealership', 'auto repair shop', 'bike service center',
-    'furniture store', 'jewellery store', 'optical store', 'pharmacy',
-    'clothing boutique', 'bookstore', 'toy store',
-    'logistics company', 'courier service', 'cold storage',
-    'import export company', 'trading company',
-    'organic farm', 'nursery and garden center', 'pet grooming service',
-]
-
-# Companies that BUY corporate gifts / hampers / welcome kits — the buyers of
-# a gifting & fragrance seller (onboarding kits, festive hampers, event
-# return gifts, client welcome gifts).
-GIFTING_BUYER_INDUSTRIES = [
-    'event management company', 'wedding planner', 'corporate event planner',
-    'real estate builder', 'real estate agency', 'interior design studio',
-    'boutique hotel', 'resort', 'club house', 'serviced apartments',
-    'IT company', 'software company', 'co-working space',
-    'corporate training company', 'HR consultancy', 'recruitment agency',
-    'school', 'coaching center', 'playschool',
-    'private hospital', 'diagnostic center', 'multispeciality clinic',
-    'travel agency', 'tour operator', 'visa consultancy',
-    'insurance agency', 'cooperative bank', 'financial advisory firm',
-    'restaurant', 'banquet hall', 'catering service',
-    'car dealership', 'jewellery store', 'furniture store',
-]
-
 # Gift shops / fragrance brands are the gifting seller's COMPETITORS, never
 # their leads.  Buyer industries above must never contain gift terms.
 GIFTING_COMPETITOR_PATTERNS = [re.compile(p, re.I) for p in (
@@ -152,7 +117,7 @@ def vertical(settings):
         getattr(settings, 'company_description', '') or '',
     ]))
     if not hay.strip():
-        return 'web_services'
+        return 'generic'   # unconfigured ≠ web-services: never assume the operator's vertical
     if GIFTING_SELLER_SIGNALS.search(hay):
         return 'corporate_gifting'
     return 'web_services' if WEB_SELLER_SIGNALS.search(hay) else 'generic'
@@ -197,48 +162,156 @@ def competitor_regexes(settings):
 def _never_search_regexes(settings):
     """Override-guard: industry terms that would search for OUR OWN kind of
     business.  Gifting sellers must not search gift shops; web sellers must
-    not search agencies."""
-    if vertical(settings) == 'corporate_gifting':
+    not search agencies; generic sellers are not blocked from tech/SaaS buyers."""
+    v = vertical(settings)
+    if v == 'corporate_gifting':
         return GIFTING_COMPETITOR_PATTERNS + [NEVER_SEARCH_INDUSTRIES]
-    return [NEVER_SEARCH_INDUSTRIES]
+    if v == 'web_services':
+        return [NEVER_SEARCH_INDUSTRIES]
+    return []
+
+
+# Keyword-matched buyer industry buckets for sellers outside web_services /
+# corporate_gifting when AI is unavailable or in deterministic tests.
+PRODUCT_BUYER_MAP = [
+    (re.compile(r'\b(hr|payroll|recruit|hiring|talent|applicant|attendance|workforce)\b', re.I), [
+        'logistics company', 'manufacturing company', 'healthcare clinic',
+        'retail chain', 'construction company', 'hospitality group',
+        'IT company', 'co-working space',
+    ]),
+    (re.compile(r'\b(account|bookkeep|tax|audit|invoic|fintech|billing|erp)\b', re.I), [
+        'construction company', 'real estate agency', 'medical clinic',
+        'ecommerce brand', 'logistics company', 'restaurant group',
+        'manufacturing company', 'architecture studio',
+    ]),
+    (re.compile(r'\b(solar|renewable|energy|battery|ev|charging|inverter)\b', re.I), [
+        'manufacturing plant', 'cold storage warehouse', 'logistics warehouse',
+        'private hospital', 'school', 'hotel', 'resort', 'shopping mall',
+    ]),
+    (re.compile(r'\b(packag|box|carton|print|label|corrugated|pouch)\b', re.I), [
+        'food processing company', 'ecommerce brand', 'cosmetics brand',
+        'bakery', 'pharmacy', 'electronics manufacturer', 'clothing brand',
+        'tea and coffee brand',
+    ]),
+    (re.compile(r'\b(security|cctv|cyber|surveillance|guard|access control)\b', re.I), [
+        'warehouse', 'jewellery store', 'private hospital', 'school',
+        'corporate office', 'hotel', 'real estate builder', 'retail chain',
+    ]),
+    (re.compile(r'\b(health|medical|pharma|clinic|diagnostic|lab|hospital)\b', re.I), [
+        'private hospital', 'dental clinic', 'diagnostic center',
+        'physiotherapy clinic', 'pharmacy', 'veterinary clinic', 'nursing home',
+    ]),
+    (re.compile(r'\b(real estate|property|construction|interior|architect)\b', re.I), [
+        'real estate builder', 'property management company', 'architecture studio',
+        'interior design studio', 'co-working space', 'hotel', 'resort',
+    ]),
+    (re.compile(r'\b(logistic|freight|shipping|warehouse|supply chain|fleet|transport)\b', re.I), [
+        'manufacturing company', 'import export company', 'wholesale distributor',
+        'ecommerce brand', 'cold storage', 'retail chain', 'pharma distributor',
+    ]),
+    (re.compile(r'\b(food|beverage|catering|kitchen|bakery|coffee|tea|snack)\b', re.I), [
+        'restaurant', 'cafe', 'hotel', 'resort', 'catering service',
+        'supermarket', 'corporate cafeteria', 'banquet hall',
+    ]),
+]
+
+
+def infer_buyer_industries(settings):
+    """Derive concrete searchable buyer industries from what the seller sells
+    (services + company_description + icp_notes)."""
+    v = vertical(settings)
+    if v == 'corporate_gifting':
+        return list(GIFTING_BUYER_INDUSTRIES)
+
+    product_text = ' '.join(filter(None, [
+        ', '.join(getattr(settings, 'services', None) or []),
+        (getattr(settings, 'company_description', '') or '').strip(),
+    ])).strip()
+
+    if v == 'generic' and product_text:
+        try:
+            from .ai import llm_available, llm_complete
+            import json
+            if llm_available():
+                icp_notes = (getattr(settings, 'icp_notes', '') or '').strip()[:600]
+                raw = llm_complete(
+                    f'SELLER PRODUCT / SERVICE:\n{product_text[:800]}\n'
+                    f'{f"TARGET AUDIENCE NOTES: {icp_notes}" if icp_notes else ""}\n\n'
+                    'List 8 concrete types of operating businesses that BUY this product/service '
+                    '(searchable on Google/Maps, e.g. "manufacturing company", "dental clinic"). '
+                    'Never list competitors or sellers of the same product. '
+                    'Respond with ONLY a minified JSON array of strings.',
+                    system='You map a seller product description to concrete B2B buyer business types.',
+                    timeout=30,
+                    temperature=0,
+                ) or ''
+                m = re.search(r'\[.*\]', raw.replace('```', ''), re.S)
+                if m:
+                    parsed = [str(x).strip()[:60] for x in json.loads(m.group(0)) if str(x).strip()][:10]
+                    if parsed:
+                        return parsed
+        except Exception:
+            pass
+
+        matched = []
+        for rx, inds in PRODUCT_BUYER_MAP:
+            if rx.search(product_text):
+                for ind in inds:
+                    if ind not in matched:
+                        matched.append(ind)
+        if matched:
+            return matched
+
+    return list(BUYER_INDUSTRIES)
 
 
 def buyer_industries(settings):
     """Industries the discovery sweep searches, in priority order.
 
-    1. user override (Settings → Lead Targeting → target industries), minus
-       peer/competitor terms that would reintroduce competitors;
-    2. otherwise the built-in buyer list for our vertical.
+    1. user override (Settings → Who to find), minus peer/competitor terms
+       that would reintroduce competitors;
+    2. otherwise NOTHING.
+
+    There is deliberately NO built-in list and NO guessing. The old fallback
+    was one seller's customers (clinics, yoga studios…) handed to every other
+    seller, which filled unrelated workspaces with leads from the wrong line
+    of work. Who to find means what was SAVED: the model's reading of a
+    website is saved into the settings first (Settings → Fetch, the setup
+    wizard, "who should I find?" in chat) — and a workspace with nothing
+    saved there does not find leads at all (core.lead_gate).
 
     AGENCY MODE is the exception: agencies are the target, so the override is
     used verbatim (the peer-guard would drop exactly the terms we want) and
-    the fallback list is the built-in agency-shop list above."""
+    choosing agencies with no list means the built-in agency-shop list."""
     if agency_mode(settings):
         raw = (getattr(settings, 'target_industries', '') or '').strip()
         if raw:
             return [i.strip() for i in re.split(r'[,\n]', raw) if i.strip()]
         return list(AGENCY_TARGET_INDUSTRIES)
-    v = vertical(settings)
-    default = GIFTING_BUYER_INDUSTRIES if v == 'corporate_gifting' else BUYER_INDUSTRIES
     raw = (getattr(settings, 'target_industries', '') or '').strip()
     if raw:
         picked = [i.strip() for i in re.split(r'[,\n]', raw) if i.strip()]
         guards = _never_search_regexes(settings) + list(competitor_regexes(settings))
-        safe = [i for i in picked if not any(g.search(i) for g in guards)]
-        dropped = len(picked) - len(safe)
-        if dropped:
-            log.info('ICP: dropped %d user industry override(s) as peer/competitor terms', dropped)
-        return safe or default
-    return default
+        return _drop_peers(picked, guards, 'user industry override')
+    return []
+
+
+def _drop_peers(picked, guards, what):
+    safe = [i for i in picked if not any(g.search(i) for g in guards)]
+    if len(picked) - len(safe):
+        log.info('ICP: dropped %d %s term(s) as peer/competitor', len(picked) - len(safe), what)
+    return safe
 
 
 def our_services_text(settings):
     """'web design, SEO' — fed to the AI relevance gate so Gemini can tell a
     competitor ('we build websites') from a buyer ('dental clinic')."""
     services = ', '.join(settings.services or [])
+    if not services:
+        services = (getattr(settings, 'company_description', '') or '').strip()[:240]
     if not services and vertical(settings) == 'web_services':
         services = 'custom SaaS platform & mobile app engineering'
-    return services or 'our services'
+    return services or 'our products and services'
 
 
 def looks_like_competitor(lead, settings):

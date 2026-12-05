@@ -72,20 +72,22 @@ class RunPipelineIcpTests(TenantTestCase):
         s.company_website = 'shailog.example'
         s.services = ['web design', 'SEO', 'digital marketing']
         s.target_countries = ''
-        s.target_industries = ''
+        # the workspace's SAVED Who to find (typed, or saved by Fetch / the
+        # wizard): with nothing saved the lead gate refuses to run at all
+        s.target_industries = 'dental clinic, gym'
         s.icp_mode = 'buyer'   # buyer-mode tests — agency-partner mode has its own suite
         s.ai_key = ''            # keyless — ICP heuristic is the only gate
         s.save()
         self.settings = s
 
-    def _run(self):
-        patches = pipeline_patches()
+    def _run(self, *extra):
+        patches = pipeline_patches() + list(extra)
         for p in patches:
             p.start()
         try:
             return run_pipeline(triggered_by='test')
         finally:
-            for p in patches:
+            for p in reversed(patches):   # innermost first, or a mock gets left behind
                 p.stop()
 
     def test_agency_is_deleted_and_blacklisted(self):
@@ -128,12 +130,44 @@ class RunPipelineIcpTests(TenantTestCase):
     def test_cycle_summary_reports_icp_and_sources(self):
         run = self._run()
         notes = ' | '.join(run.summary['notes'])
-        self.assertIn('ICP buyer-targeting', notes)
+        self.assertIn('looking for dental clinic, gym', notes)   # who, in plain words
         self.assertIn('Google Maps', notes)
         self.assertIn('competitor/peer', notes)   # the rejection is explained
         self.assertEqual(run.leads_created, 2)    # clinic + gym, agency rejected
         agents = {a['agent']: a['action'] for a in run.summary['agents']}
         self.assertIn('DuckDuckGo + Google Maps', agents['search'])
+
+    def test_the_saved_who_to_find_list_is_named_with_where_to_change_it(self):
+        notes = ' | '.join(self._run().summary['notes'])
+        self.assertIn('looking for dental clinic, gym', notes)
+        self.assertIn('your Who to find list', notes)          # and that it is theirs to change
+
+    def test_a_who_to_find_the_user_typed_is_named_as_theirs(self):
+        self.settings.target_industries = 'dental clinic, gym'
+        self.settings.save()
+        notes = ' | '.join(self._run().summary['notes'])
+        self.assertIn('looking for dental clinic, gym', notes)
+        self.assertNotIn('worked out from your website', notes)
+
+    def test_the_cycle_itself_never_searches_without_a_saved_list(self):
+        """Defence in depth behind the lead gate: should a cycle ever start
+        with nobody to look for, discovery does not run - it used to fall
+        back to a fixed list of somebody else's customers (clinics, yoga
+        studios…) and fill the CRM with leads from the wrong line of work."""
+        search, maps = mock.Mock(return_value=DDG_RESULTS), mock.Mock(return_value=[MAPS_PLACE])
+        self.settings.target_industries = ''
+        self.settings.save()
+        with mock.patch('core.pipeline.check_lead_fetch_ready'):      # as if the gate had passed
+            run = self._run(mock.patch('core.pipeline.search_companies', search),
+                            mock.patch('core.pipeline.discover_no_website_places', maps))
+        search.assert_not_called()
+        maps.assert_not_called()
+        self.assertFalse(Lead.objects.exists())
+        self.assertEqual(run.leads_created, 0)
+        notes = ' | '.join(run.summary['notes'])
+        self.assertIn('Search: SKIPPED', notes)
+        self.assertIn('Who to find', notes)
+        self.assertNotIn('Search sources', notes)   # nothing ran, nothing to report
 
     def test_maps_lead_survives_without_phone_being_overwritten_by_audit(self):
         # regression guard: Profile used to assign audit's empty phone over the
@@ -144,6 +178,9 @@ class RunPipelineIcpTests(TenantTestCase):
 
 
 class PerCycleNotesTests(TenantTestCase):
+    def setUp(self):
+        self.lead_ready()      # the lead gate refuses to run an unconfigured workspace
+
     def test_old_leads_without_email_are_not_counted_in_this_cycles_notes(self):
         from core.tests.test_runlock import quiet_cycle
         Lead.objects.create(company='OldNoMail', website='oldnomail.example', profiled=True,

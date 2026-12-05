@@ -14,7 +14,7 @@ const LABEL: Record<OutreachTask['channel'], { title: string; open: string }> = 
 
 /** TASKS — things you do yourself: LinkedIn notes, calls, WhatsApp links.
  *  Nothing here is sent automatically. */
-export function TasksPage() {
+export function TasksPage({ embedded = false }: { embedded?: boolean }) {
   const [version, setVersion] = useState(0);
   const loaded = useAsync(() => getTasks('open'), [version]);
 
@@ -33,68 +33,74 @@ export function TasksPage() {
     setVersion((v) => v + 1);
   };
 
+  const panel = (
+    <section className="panel">
+      {loaded.loading && !loaded.data ? (
+        <Skeleton rows={4} height={60} />
+      ) : loaded.error ? (
+        <LoadError message={loaded.error} onRetry={() => void loaded.reload()} />
+      ) : !loaded.data?.length ? (
+        <EmptyState title="No tasks right now">
+          LinkedIn, call and WhatsApp-link steps show up here when a follow-up is due. Turn them on in Settings →
+          Follow-ups.
+        </EmptyState>
+      ) : (
+        <AnimatedList
+          items={loaded.data}
+          interactiveRows
+          listClassName="task-list"
+          itemClassName="task-card-item"
+          getItemKey={(t) => t.id}
+          animation="pop"
+          theme="light"
+          frame={false}
+          width="100%"
+          maxHeight="none"
+          showGradients={false}
+          gap={10}
+          accentColor="var(--accent)"
+          renderItem={(t) => (
+            <article className="task-card">
+              <div className="seq-progress">
+                <strong>{t.company || 'Company'}</strong>
+                <Chip>{LABEL[t.channel].title}</Chip>
+                {t.phone && <small className="muted">{t.phone}</small>}
+              </div>
+              {t.message && <pre>{t.message}</pre>}
+              <div className="task-actions">
+                {t.message && (
+                  <button className="btn" onClick={() => void copy(t.message)}>
+                    Copy text
+                  </button>
+                )}
+                {t.url && (
+                  <a className="btn" href={t.url} target="_blank" rel="noopener noreferrer">
+                    {LABEL[t.channel].open}
+                  </a>
+                )}
+                <button className="btn btn-primary" onClick={() => void act(t, 'done')}>
+                  Done
+                </button>
+                <button className="btn btn-ghost" onClick={() => void act(t, 'skip')}>
+                  Skip
+                </button>
+              </div>
+            </article>
+          )}
+        />
+      )}
+    </section>
+  );
+
+  if (embedded) return panel;
+
   return (
     <div className="page">
       <PageHeader
         title="Tasks"
         subtitle="Follow-ups you do yourself. Copy the message, open the link, send it, then mark it done."
       />
-      <section className="panel">
-        {loaded.loading && !loaded.data ? (
-          <Skeleton rows={4} height={60} />
-        ) : loaded.error ? (
-          <LoadError message={loaded.error} onRetry={() => void loaded.reload()} />
-        ) : !loaded.data?.length ? (
-          <EmptyState title="No tasks right now">
-            LinkedIn, call and WhatsApp-link steps show up here when a follow-up is due. Turn them on in Settings →
-            Follow-ups.
-          </EmptyState>
-        ) : (
-          <AnimatedList
-            items={loaded.data}
-            interactiveRows
-            listClassName="task-list"
-            itemClassName="task-card-item"
-            getItemKey={(t) => t.id}
-            animation="pop"
-            theme="dark"
-            frame={false}
-            width="100%"
-            maxHeight="none"
-            showGradients={false}
-            gap={10}
-            accentColor="var(--accent)"
-            renderItem={(t) => (
-              <article className="task-card">
-                <div className="seq-progress">
-                  <strong>{t.company || 'Company'}</strong>
-                  <Chip>{LABEL[t.channel].title}</Chip>
-                  {t.phone && <small className="muted">{t.phone}</small>}
-                </div>
-                {t.message && <pre>{t.message}</pre>}
-                <div className="task-actions">
-                  {t.message && (
-                    <button className="btn" onClick={() => void copy(t.message)}>
-                      Copy text
-                    </button>
-                  )}
-                  {t.url && (
-                    <a className="btn" href={t.url} target="_blank" rel="noopener noreferrer">
-                      {LABEL[t.channel].open}
-                    </a>
-                  )}
-                  <button className="btn btn-primary" onClick={() => void act(t, 'done')}>
-                    Done
-                  </button>
-                  <button className="btn btn-ghost" onClick={() => void act(t, 'skip')}>
-                    Skip
-                  </button>
-                </div>
-              </article>
-            )}
-          />
-        )}
-      </section>
+      {panel}
     </div>
   );
 }

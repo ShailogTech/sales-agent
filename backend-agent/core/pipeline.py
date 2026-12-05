@@ -22,7 +22,7 @@ import re
 import threading
 import time
 from contextvars import ContextVar
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from django.db.models import Q
 from django.db.models.functions import Lower, Trim
@@ -38,11 +38,20 @@ from .gmaps import (
 )
 from .health import status_of
 from .icp import agency_mode, buyer_industries, looks_like_competitor, our_services_text, vertical
+from .lead_gate import check_lead_fetch_ready, lead_fetch_status
 from .models import (AgentConfig, AppSettings, EmailDraft, EmailTemplate, Lead, PipelineRun, Potential,
                      Suppression)
 from .discovery import QUERIES_HARD_CAP, expand_queries, last_discovery_stats, next_widen_level
 from .runlock import acquire_run_lock, heartbeat_run_lock, release_run_lock, running_since
-from .search_backends import cycle_stats, engine_label, reset_cycle_stats
+from .search_backends import (
+    BACKENDS,
+    cycle_stats,
+    engine_label,
+    minutes_left,
+    pause as search_pause,
+    reset_cycle_stats,
+    wait_phrase,
+)
 from .scalelist import scalelist_phone_find
 from .tenancy import current_workspace, workspace_context
 from .scraper import (
@@ -154,9 +163,14 @@ def _ai_review(lead, audit, settings, our_services=''):
             'markets software/websites for clients is EXACTLY the prospect we want, '
             'never a rejection reason.')
     else:
+        desc = (getattr(settings, 'company_description', '') or '').strip()[:300]
+        offer = (our_services or '').strip() or desc or 'our products and services'
+        if desc and desc.lower() not in offer.lower():
+            offer = f'{offer} ({desc})'
         goal_rule = (
-            'We sell CUSTOM SAAS ENGINEERING: complete SaaS platforms, marketplaces, '
-            'internal tools and mobile apps built for businesses.')
+            f'We sell: {offer}. Vet whether this company is a real operating business '
+            f'that could plausibly buy what we sell (and NOT a direct competitor selling the same thing).'
+        )
     prompt = (
         f'You are vetting a sales-prospect lead discovered while searching for a '
         f'"{lead.industry or "business"}" (website: {lead.website}). {goal_rule}\n'
@@ -291,13 +305,28 @@ def _default_template():
 TEMPLATE_VARS = ('company', 'industry', 'website', 'description',
                  'findings', 'sender_name', 'sender_website', 'services')
 
-# Real shipped products — the credibility block for partnership outreach
-# (agency mode).  Keep verbatim; these are live URLs we stand behind.
-SHIPPED_WORK = (
-    '- julex.shop — full e-commerce build\n'
-    '- ijrnexus.com — academic journal publishing platform\n'
-    '- sashainfinity.com — custom web platform\n'
-    '- TaraLash Academy — beauty & education platform')
+# Shipped-work credibility blocks for outreach — PER-WORKSPACE via
+# AppSettings.shipped_work (Settings): one tenant's portfolio must never
+# appear in another tenant's drafts, so a blank field omits the block
+# entirely (no cross-tenant default).
+
+
+def _shipped_work_block(settings):
+    """The credibility block for the outreach PROMPT — the workspace's own
+    shipped-work list, or nothing when unconfigured."""
+    work = (getattr(settings, 'shipped_work', '') or '').strip()
+    if not work:
+        return ''
+    return f'OUR SHIPPED WORK (use at most two, verbatim):\n{work}\n'
+
+
+def _shipped_work_lines(settings):
+    """'Recent things we've shipped:' body lines — blank when the workspace
+    has no portfolio configured (never another company's list)."""
+    work = (getattr(settings, 'shipped_work', '') or '').strip()
+    if not work:
+        return ''
+    return f'Recent things we\'ve shipped:\n{work}\n\n'
 
 
 def _fill_template(text, lead, settings, top_findings):
@@ -311,13 +340,33 @@ def _fill_template(text, lead, settings, top_findings):
         'website': lead.website or '(no website found)',
         'description': lead.description or f'a {" ".join(lead.company.lower().split()[:2])} business',
         'findings': bullets,
-        'sender_name': settings.company_name or 'our team',
+        # user name first, the company after (owner order)
+        'sender_name': f'{_workspace_owner_name(settings)} from {settings.company_name}'.strip()
+                       if settings.company_name and _workspace_owner_name(settings)
+                       else (settings.company_name or 'our team'),
         'sender_website': settings.company_website or '',
-        'services': ', '.join(settings.services or []) or 'custom SaaS platform & mobile app engineering',
+        # vertical-aware fallback — never another tenant's (the operator's)
+        # services list when this workspace hasn't configured its own
+        'services': our_services_text(settings),
     }
     for var in TEMPLATE_VARS:
         text = text.replace('{{' + var + '}}', values[var])
     return text
+
+
+def _workspace_owner_name(settings):
+    """The workspace OWNER's display name (first name if set, else username)
+    — the human who signs the outreach. Empty when there is none."""
+    from .models import User
+    ws = getattr(settings, 'workspace', None) or getattr(settings, 'workspace_id', None)
+    qs = User.objects.filter(role__in=('owner', 'admin'), is_active=True)
+    if getattr(settings, 'workspace_id', None):
+        qs = qs.filter(workspace_id=settings.workspace_id)
+    u = qs.order_by('id').first()
+    if u is None:
+        return ''
+    full = (u.first_name or '').strip()
+    return full or (u.username or '').strip().split('@')[0]
 
 
 def _draft_email(lead):
@@ -332,12 +381,24 @@ def _draft_email(lead):
     settings = AppSettings.load()
     cfg = _copywright_config()
     our_name = settings.company_name or 'the team'
+    # owner's order: the USER signs first, the company after — "Devesh from
+    # Shailog Technologies", never a bare company name talking to a human
+    owner_name = _workspace_owner_name(settings)
+    our_intro = f'{owner_name} from {our_name}' if owner_name else our_name
     our_site = settings.company_website
-    services = ', '.join(settings.services or []) or 'custom SaaS platform & mobile app engineering'
+    services = our_services_text(settings)
+    # prose-safe intro clause: configured services read naturally after a dash;
+    # the 'our services' placeholder (unconfigured workspace) omits the clause
+    services_clause = f' — {services}' if (settings.services or []) else ''
 
     top = lead.findings[:3]
     template = _default_template()
     agency = agency_mode(settings)
+    # The built-in SaaS-build campaign copy below is the pitch this product's
+    # default seller persona (a web/software services seller) was designed
+    # around. Any other vertical must never be pitched with it — a fresh
+    # non-software workspace's drafts may only describe ITS OWN services.
+    saas_persona = vertical(settings) == 'web_services'
 
     subject = ''
     body = ''
@@ -358,19 +419,31 @@ def _draft_email(lead):
                 f'SUBJECT: {_fill_template(template.subject, lead, settings, top)}\n\n'
                 f'{_fill_template(template.body, lead, settings, top)}\n\n'
             )
-        if agency:
+        if agency and saas_persona:
             # partnership pitch — peer agencies are the prospect, never audit them
             goal_and_rules = (
                 f'GOAL: win PROJECT PARTNERSHIP — the prospect is a boutique agency / software '
                 f'shop that could hand us builds (overflow work, white-label, outside their stack). '
                 f'This is a peer-to-peer pitch.\n'
-                f'OUR SHIPPED WORK (use at most two, verbatim):\n{SHIPPED_WORK}\n'
+                f'{_shipped_work_block(settings)}'
                 f'OUR TERMS: MVPs in 8–14 weeks, fixed quotes and timelines, full IP handover — '
                 f'their client stays theirs. Offer a small paid pilot as proof.\n'
                 f'Rules: reference what they do; offer partnership + pilot; one clear ask '
                 f'(15-minute call, or invite a "send cases" reply); no pricing.'
             )
-        else:
+        elif agency:
+            # partnership pitch for a non-software seller — same peer-to-peer
+            # shape, but only ever in terms of the workspace's own services
+            goal_and_rules = (
+                f'GOAL: win PROJECT PARTNERSHIP — the prospect is a peer business that could '
+                f'hand us client work (overflow, white-label, outside their focus). This is '
+                f'a peer-to-peer pitch about OUR services ({services}), never theirs.\n'
+                f'{_shipped_work_block(settings)}'
+                f'Rules: reference what they do; offer partnership (a small paid pilot as '
+                f'proof if it fits); one clear ask (15-minute call, or invite a "send '
+                f'cases" reply); no pricing.'
+            )
+        elif saas_persona:
             # high-level buyer pitch — we build their product, never nitpick their site
             goal_and_rules = (
                 f'GOAL: win a CUSTOM SAAS BUILD — the prospect is a business that could own '
@@ -378,7 +451,7 @@ def _draft_email(lead):
                 f'portal or mobile app) instead of renting generic tools. We are senior '
                 f'product engineers, NOT a website/SEO shop: NEVER mention website flaws, '
                 f'SEO, meta tags, performance or design critiques — talk products, not pages.\n'
-                f'OUR SHIPPED WORK (use at most two, verbatim):\n{SHIPPED_WORK}\n'
+                f'{_shipped_work_block(settings)}'
                 f'OUR TERMS: fixed quote and timeline, MVP live in 8–14 weeks, full IP '
                 f'handover — the client owns the code and the repo.\n'
                 f'Rules: open with something true about THEIR business (from what they do); '
@@ -386,12 +459,26 @@ def _draft_email(lead):
                 f'to their industry); one clear ask (15-minute call to walk through a build '
                 f'plan); no pricing; no audit language; max 150 words.'
             )
+        else:
+            # non-software seller — pitch OUR services, never the SaaS-build campaign
+            goal_and_rules = (
+                f'GOAL: start a sales conversation about OUR services ({services}) with a '
+                f'business that could buy them.\n'
+                f'{_shipped_work_block(settings)}'
+                f'Rules: open with something true about THEIR business (from what they do); '
+                f'connect it to ONE concrete way our services help them; one clear ask '
+                f'(15-minute call); no pricing; never describe our business as anything '
+                f'other than "{services}"; max 150 words.'
+            )
         prompt = (
             f'Write a short cold outreach email (max 150 words).\n\n'
             f'PROSPECT: {lead.company} ({lead.industry or "unknown industry"}), website: '
             f'{lead.website or "NONE FOUND"}\n'
             f'{what_they_do}'
             f'WE (sender): {our_name} — {services}. Website: {our_site or "n/a"}\n'
+            f'SIGN as: {owner_name or our_name} on the first line, {our_name} below it. '
+            f'NEVER write placeholder tokens like "[Your Name]" or "[Company]" — use the '
+            f'real names in this prompt.\n'
             + (f'OUR IDEAL CLIENT (tailor the pitch to exactly this): '
                f'{settings.icp_notes[:600]}\n' if getattr(settings, 'icp_notes', '') else '')
             + f'\n'
@@ -412,6 +499,10 @@ def _draft_email(lead):
             else:
                 subject, body = '', text.strip()
             body = body.replace('```', '').strip()
+            # the local 1.7B sometimes writes template placeholders despite the
+            # prompt guard — never let them reach an approvals card
+            import re as _re
+            body = _re.sub(r'\[(?:Your Name|Name|Company|Sender)[^\]]*\]', owner_name or our_name, body)
 
     if not subject or not body:
         if template:
@@ -419,14 +510,14 @@ def _draft_email(lead):
             subject = _fill_template(template.subject or 'Quick idea for {{company}}',
                                      lead, settings, top)
             body = _fill_template(template.body, lead, settings, top)
-        elif agency:
+        elif agency and saas_persona:
             # agency-mode built-in — partnership pitch, never an audit
             subject = f'Project partnership — {lead.company} × {our_name}'
             body = (
                 f'Hi {lead.company} team,\n\n'
                 f'We\'re {our_name} — we build SaaS platforms, web apps, and mobile apps, '
                 f'and we\'re looking to partner with agencies like yours on project work.\n\n'
-                f'Recent things we\'ve shipped:\n{SHIPPED_WORK}\n\n'
+                f'{_shipped_work_lines(settings)}'
                 f'MVPs and full builds go live in 8–14 weeks, with fixed quotes, fixed '
                 f'timelines, and full IP handover — your client stays yours.\n\n'
                 f'The ask: if you have a project coming up — overflow work, a build outside '
@@ -435,40 +526,69 @@ def _draft_email(lead):
                 f'not a deck.\n\n'
                 f'Worth a 15-minute call next week? Or reply "send cases" and I\'ll share '
                 f'the details.\n\n'
-                f'Best,\n{our_name}\n{our_site}'
+                f'Best,\n{owner_name or our_name}\n{our_name}\n{our_site}'
             ).strip()
-        elif lead.has_website:
+        elif agency:
+            # non-software seller, agency mode — partnership pitch in the
+            # workspace's OWN terms (never the SaaS-build campaign copy)
+            subject = f'Project partnership — {lead.company} × {our_name}'
+            body = (
+                f'Hi {lead.company} team,\n\n'
+                f'We\'re {our_name}{services_clause}, and we\'re looking to partner with '
+                f'businesses like yours on project work.\n\n'
+                f'{_shipped_work_lines(settings)}'
+                f'The ask: if you have client work coming up — overflow, a job outside '
+                f'your focus, or a timeline you can\'t staff — we\'d love to take it on. '
+                f'Happy to start small so you can judge us on real work, not a deck.\n\n'
+                f'Worth a 15-minute call next week? Or reply "send cases" and I\'ll share '
+                f'the details.\n\n'
+                f'Best,\n{owner_name or our_name}\n{our_name}\n{our_site}'
+            ).strip()
+        elif saas_persona and lead.has_website:
             # built-in fallback — custom-SaaS pitch, personalized from their business
             subject = f'A platform for {lead.company} — live in 8–14 weeks'
             body = (
                 f'Hi {lead.company} team,\n\n'
-                f'I\'m {our_name} from Shailog — we build custom SaaS platforms, marketplaces '
+                f'I\'m {our_intro} — we build custom SaaS platforms, marketplaces '
                 f'and mobile apps for businesses. You bring the domain expertise'
                 f'{" in " + lead.industry if lead.industry else ""}, we own the engineering '
                 f'end-to-end.\n\n'
-                f'Recent things we\'ve shipped:\n{SHIPPED_WORK}\n\n'
+                f'{_shipped_work_lines(settings)}'
                 f'How we work: fixed quote and timeline, MVP live in 8–14 weeks, full IP '
                 f'handover — you own the code and the repo.\n\n'
                 f'The ask: if there\'s a platform or internal tool you keep wishing existed — '
                 f'or an MVP you want in front of users this quarter — I\'ll put together a '
                 f'concrete build plan for {lead.company}. Worth a 15-minute call?\n\n'
-                f'Best,\n{our_name}\n{our_site}'
+                f'Best,\n{owner_name or our_name}\n{our_name}\n{our_site}'
             ).strip()
-        else:
+        elif saas_persona:
             subject = f'The software {lead.company} deserves — built in 8–14 weeks'
             body = (
                 f'Hi {lead.company} team,\n\n'
-                f'I\'m {our_name} from Shailog. We build custom SaaS platforms and mobile '
+                f'I\'m {our_intro}. We build custom SaaS platforms and mobile '
                 f'apps for {"businesses in " + lead.industry if lead.industry else "businesses"} '
                 f'— the booking system, client portal or ops platform that off-the-shelf tools '
                 f'never quite cover. You run the business, we run the engineering.\n\n'
-                f'Recent things we\'ve shipped:\n{SHIPPED_WORK}\n\n'
+                f'{_shipped_work_lines(settings)}'
                 f'Fixed quote, fixed timeline, MVP live in 8–14 weeks — and you own the code '
                 f'outright.\n\n'
                 f'If digitizing {"how " + lead.company + " operates" if lead.company else "your operations"} '
                 f'is on your mind this year, I\'ll draft a concrete build plan. Worth a '
                 f'15-minute call?\n\n'
-                f'Best,\n{our_name}\n{our_site}'
+                f'Best,\n{owner_name or our_name}\n{our_name}\n{our_site}'
+            ).strip()
+        else:
+            # non-software seller — pitch the workspace's own services only
+            subject = f'{our_name} × {lead.company} — a quick idea'
+            body = (
+                f'Hi {lead.company} team,\n\n'
+                f'I\'m {our_intro}{services_clause}.\n\n'
+                f'{_shipped_work_lines(settings)}'
+                f'I\'ll keep this short: if there\'s anything in how {lead.company} operates '
+                f'that could work better with the right partner, I\'d gladly share how we\'d '
+                f'approach it.\n\n'
+                f'Worth a 15-minute call next week?\n\n'
+                f'Best,\n{owner_name or our_name}\n{our_name}\n{our_site}'
             ).strip()
     return subject, body, used_llm
 
@@ -504,7 +624,11 @@ def check_run_quota():
 def run_pipeline(triggered_by='manual'):
     """Run one orchestrator cycle synchronously.  Raises PipelineBusy when a
     cycle is already running anywhere (API, chat, worker).  Raises the billing
-    402 errors (unpaid / runs-per-day / lead quota) BEFORE taking the lock."""
+    402 errors (unpaid / runs-per-day / lead quota) BEFORE taking the lock.
+    Raises LeadFetchNotReady first of all when the workspace has no proper
+    data (company name, what it sells, who to find) - a workspace nobody
+    set up must never fetch leads."""
+    check_lead_fetch_ready()
     check_run_quota()
     token = acquire_run_lock()
     if not token:
@@ -525,7 +649,9 @@ def run_pipeline(triggered_by='manual'):
 def start_pipeline_async(triggered_by='manual'):
     """Take the lock now (so callers can answer 'busy' immediately), run the
     cycle on a daemon thread, release when done.  Returns False when busy.
-    Raises the billing 402 errors before taking the lock."""
+    Raises LeadFetchNotReady (no proper data) and the billing 402 errors
+    before taking the lock."""
+    check_lead_fetch_ready()
     check_run_quota()
     token = acquire_run_lock()
     if not token:
@@ -571,31 +697,39 @@ def _run_cycle(triggered_by):
     # Every cycle searches REGIONS_PER_CYCLE different countries, so the CRM
     # spreads across the world instead of one region at a time — unless the
     # user set target countries (Settings → Lead Targeting), then only those.
-    # ICP targeting (core.icp): the industries searched are BUSINESSES THAT
-    # BUY what we sell — never our own vertical.  The legacy agency-heavy
-    # list used to fill the CRM with the user's own competitors.
+    # Who to search for (core.icp): BUSINESSES THAT BUY what we sell — ONLY
+    # the saved 'Who to find' list (the gate in core.lead_gate has already
+    # made sure it exists; the model's reading of a website is saved into the
+    # settings first, never used from here).
+    # Never our own vertical, and never a fixed list: with nobody to look
+    # for, the cycle does NOT search (it used to fall back to a built-in
+    # list of somebody else's customers). Never pass an empty list to
+    # search_queries_for_cycle — the scraper still falls back to
+    # INDUSTRY_QUERIES.
     settings = AppSettings.load()
     icp_industries = buyer_industries(settings)
     target_cities = [c.strip() for c in settings.target_cities.split(',') if c.strip()]
-    if target_cities:
+    target_countries = [c.strip() for c in settings.target_countries.split(',') if c.strip()]
+    base_queries = []
+    if not icp_industries:
         summary['notes'].append(
-            f'Search: CITY targeting on — sweeping {", ".join(target_cities)} '
-            f'for businesses that BUY {our_services_text(settings)}')
-    elif agency_mode(settings):
-        summary['notes'].append(
-            'Search: AGENCY-PARTNER targeting on — searching boutique agencies / software '
-            'shops (potential project partners); the competitor filter is off for peers')
-    elif not getattr(settings, 'target_industries', ''):
-        summary['notes'].append(
-            'Search: ICP buyer-targeting on — searching businesses that BUY '
-            f'{our_services_text(settings)}; peer/competitor agencies are filtered out')
-    base_queries = search_queries_for_cycle(
-        cycle,
-        n=DISCOVERY_QUERIES_PER_CYCLE,
-        regions=[c.strip() for c in settings.target_countries.split(',') if c.strip()],
-        industries=icp_industries,
-        cities=target_cities,
-    )
+            "Search: SKIPPED — there is no Who to find list to search with, so I didn't guess. "
+            'Tell me in Settings → Who to find, or paste your website to the Assistant.')
+    else:
+        who = ', '.join(icp_industries[:6]) + ('…' if len(icp_industries) > 6 else '')
+        where = ', '.join(target_cities) or ', '.join(target_countries) or 'worldwide'
+        if agency_mode(settings):
+            origin, guard = 'agency partners', 'the competitor filter is off for peers'
+        else:
+            origin, guard = 'your Who to find list', 'competitor/peer businesses are filtered out'
+        summary['notes'].append(f'Search: looking for {who} in {where} ({origin}); {guard}')
+        base_queries = search_queries_for_cycle(
+            cycle,
+            n=DISCOVERY_QUERIES_PER_CYCLE,
+            regions=target_countries,
+            industries=icp_industries,
+            cities=target_cities,
+        )
     # adaptive volume (core.discovery): the last cycle's new-vs-known ratio
     # decides how many phrasing variants / neighbouring cities to add
     widen_level = next_widen_level(last_discovery_stats())
@@ -672,11 +806,27 @@ def _run_cycle(triggered_by):
     hits = ', '.join(f'{engine_label(b)} {n}' for b, n in sorted(sources.items()) if ':' not in b
                      and b != 'exhausted') or 'none'
     misses = sum(n for b, n in sources.items() if b.endswith(':fail'))
-    summary['notes'].append(
-        f'Search sources: {hits} answered query(s); {misses} engine miss(es) '
-        f'(rate-limit/empty → next engine), {sources.get("exhausted", 0)} query(s) with no engine left; '
-        f'{len(queries)} queries at widen level {widen_level}: {len(seen_domains)} unique domains → '
-        f'{web_new} new, {known_hits} already known')
+    if queries:    # a skipped search has nothing to report
+        summary['notes'].append(
+            f'Search sources: {hits} answered query(s); {misses} engine miss(es) '
+            f'(rate-limit/empty → next engine), {sources.get("exhausted", 0)} query(s) with no engine left; '
+            f'{len(queries)} queries at widen level {widen_level}: {len(seen_domains)} unique domains → '
+            f'{web_new} new, {known_hits} already known')
+    # No engine answered a single query and they are still resting: say so in
+    # plain words, first, with roughly when they open up again. "0 leads" on
+    # its own reads as a fault (the owner asked for the wait to be visible);
+    # `until` is absolute, so the app can count the minutes down later.
+    answered = any(b != 'exhausted' and ':' not in b for b in sources)
+    resting, wait = search_pause()
+    if queries and sources.get('exhausted') and not answered and resting:
+        summary['searchPaused'] = {
+            'until': (timezone.now() + timedelta(seconds=wait)).isoformat(),
+            'engines': resting,
+        }
+        summary['notes'].insert(0, (
+            f'Search paused: the search engines are rate-limiting us ({resting} of {len(BACKENDS)} '
+            f'resting), so the web search found nothing this time. They open up again '
+            f'{wait_phrase(wait)} — a search after that can try again.'))
     discovery_stats = {'widen_level': widen_level, 'queries': len(query_labels),
                        'candidates': len(seen_domains), 'new': web_new,
                        'known': known_hits, 'sources': sources}
@@ -688,7 +838,7 @@ def _run_cycle(triggered_by):
     # phone + address from the listing, nothing to audit, everything to build.
     # Skipped in agency mode — a boutique agency without a website is never a
     # project partner; those slots go to real agency discoveries instead.
-    if gmaps_available() and not agency_mode(settings) and not _out_of_time(deadline):
+    if gmaps_available() and queries and not agency_mode(settings) and not _out_of_time(deadline):
         # Maps-first funnel for listings WITH a website: collect → simple NLP →
         # one batched AI fit check → only FIT ones become leads (Profile + drafts follow)
         maps_terms, seen_terms = [], set()
@@ -1086,6 +1236,8 @@ def _run_cycle(triggered_by):
             'query': summary.get('query', ''),
             'drafts_created': drafts_created,
             'discovery': discovery_stats,
+            # only when the web search was paused (engines rate-limiting us)
+            **({'searchPaused': summary['searchPaused']} if summary.get('searchPaused') else {}),
             'agents': [
                 {'agent': 'search', 'action': f'{len(new_leads)} new lead(s) via DuckDuckGo'
                     + (' + Google Maps' if gmaps_available() and not agency_mode(settings) else '')
@@ -1105,6 +1257,20 @@ def _run_cycle(triggered_by):
 
 
 FREQUENCY_MINUTES = {'15m': 15, '1h': 60, '6h': 360, 'daily': 1440}
+
+
+def search_cooldown(run):
+    """{'until', 'inMinutes'} while the engine cooldown recorded by `run` (the
+    last search) still lasts, else None. The minutes are counted at the moment
+    of the look, so the wait counts down by itself."""
+    until = ((run.summary or {}).get('searchPaused') or {}).get('until') if run else None
+    if not until:
+        return None
+    try:
+        seconds = (datetime.fromisoformat(until) - timezone.now()).total_seconds()
+    except (TypeError, ValueError):
+        return None
+    return {'until': until, 'inMinutes': minutes_left(seconds)} if seconds > 0 else None
 
 
 def pipeline_status():
@@ -1138,4 +1304,10 @@ def pipeline_status():
         # no countdown while autopilot is off — nothing is scheduled
         'nextRunInMinutes': None if due or not settings.runs_enabled
                             else max(0, int(next_run_minutes - (elapsed or 0))),
+        # whether this workspace may find leads at all (proper data), and if
+        # not, what is missing — the app disables "Find leads now" on it
+        'leadFetch': lead_fetch_status(settings),
+        # the last search found nothing because every search engine was
+        # rate-limiting us: how much longer they are likely to rest
+        'searchCooldown': search_cooldown(last),
     }
