@@ -4138,7 +4138,8 @@ body:has(.save-bar) .tutor-card {
   z-index: 1;
 }
 .lp-hero-copy {
-  padding-left: 108px;
+  padding-left: 100px;
+  padding-top: 28px;
 }
 
 /* ---------- ReactBits "Aurora" — CSS port (no canvas) -----------------------
@@ -4217,8 +4218,8 @@ body:has(.save-bar) .tutor-card {
 }
 .lp-hero-video {
   width: 100%;
-  max-width: 680px;
-  max-height: calc(100vh - 108px); /* larger animation while fitting one desktop screen */
+  max-width: 740px;
+  max-height: calc(100vh - 88px); /* larger animation while fitting one desktop screen */
   /* the mp4 has a white studio background — multiply melts it into the
      sunrise gradient so no white box shows (content keeps its colors) */
   mix-blend-mode: multiply;
@@ -4245,7 +4246,7 @@ body:has(.save-bar) .tutor-card {
   color: var(--text);
 }
 .lp-hero-line {
-  font-size: clamp(34px, 3.8vw, 50px) !important;
+  font-size: clamp(38px, 4.2vw, 56px) !important;
   line-height: 1.14 !important;
   margin: 0 0 22px !important;
 }
@@ -4894,6 +4895,7 @@ img, video, svg { max-width: 100%; }
   }
   .lp-hero-copy {
     padding-left: 0;
+    padding-top: 0;
   }
   .lp-hero-copy h1.lp-hero-line,
   .lp-hero-line {
