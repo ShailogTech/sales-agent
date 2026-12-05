@@ -26,6 +26,7 @@ import { routeMeta } from './marketing/site';
 import { PAYMENT_REQUIRED_EVENT, SESSION_EXPIRED_EVENT, checkAuth, getOnboarding, logout, reprobe } from './lib/api';
 import type { AuthState, PaymentRequiredInfo } from './lib/api';
 import { navigate, useRoute } from './lib/router';
+import { useGsapScrollReveal } from './lib/useGsapScrollReveal';
 import { WorkspaceStatusProvider } from './lib/status';
 import { isImpersonatePath, isImpersonating } from './lib/impersonation';
 import { getMe } from './lib/platform';
@@ -371,6 +372,9 @@ function Shell({
   const { page, sub } = useRoute();
   const [menuOpen, setMenuOpen] = useState(false);
   const [paywalled, setPaywalled] = useState(false);
+  const mainRef = useRef<HTMLElement>(null);
+
+  useGsapScrollReveal(mainRef, [page]);
   // inside the "enter as user" tab the setup chat and the product tour belong
   // to the customer: skipping the wizard would switch their autopilot on
   const inside = isImpersonating();
@@ -435,7 +439,7 @@ function Shell({
             You can still look around. Choose a plan to start finding leads and sending emails.
           </Banner>
         )}
-        <main className="content" id="main" tabIndex={-1}>
+        <main className="content" id="main" ref={mainRef} tabIndex={-1}>
           {/* every page draws again the moment the person changes their format */}
           <FormatScope>
             {() => (

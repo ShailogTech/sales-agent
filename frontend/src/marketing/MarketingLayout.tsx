@@ -1,5 +1,6 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { FloatingPillNavigation, type FloatingPillNavItem } from '../components/FloatingPillNavigation';
+import { useGsapScrollReveal } from '../lib/useGsapScrollReveal';
 import { COMPANY, ROUTES } from './site';
 import '../marketing.css';
 
@@ -72,6 +73,9 @@ export function MarketingLayout({
   const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [activeNav, setActiveNav] = useState<string>(resolveActiveNavLabel);
+  const mainRef = useRef<HTMLElement>(null);
+
+  useGsapScrollReveal(mainRef);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8);
@@ -159,7 +163,7 @@ export function MarketingLayout({
         )}
       </header>
 
-      <main id="main">{children}</main>
+      <main id="main" ref={mainRef}>{children}</main>
 
       {/* Compare links sit ABOVE the footer element, not inside it: the e2e
           suite asserts footer.lp-footer stays slim (≤6 links), so this is a
