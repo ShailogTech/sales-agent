@@ -17,9 +17,10 @@ import QRCode from 'qrcode';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = parseInt(process.env.PORT || '2785', 10);
+const HOST = (process.env.HOST || '127.0.0.1').trim();
 const API_KEY = (process.env.API_KEY || 'warmpulse-openwa-internal').trim();
 const WEBHOOK_URL = (process.env.WARMPULSE_WEBHOOK_URL || 'http://127.0.0.1:8000/api/webhooks/openwa/').trim();
-const DATA_DIR = path.join(__dirname, 'sessions');
+const DATA_DIR = (process.env.DATA_DIR || path.join(__dirname, 'sessions')).trim();
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
 
@@ -266,6 +267,6 @@ const server = http.createServer(async (req, res) => {
   return reply(res, 404, { message: 'Not found' });
 });
 
-server.listen(PORT, '127.0.0.1', () => {
-  console.log(`[openwa-local] Listening on http://127.0.0.1:${PORT} (Baileys Multi-Device)`);
+server.listen(PORT, HOST, () => {
+  console.log(`[openwa-local] Listening on http://${HOST}:${PORT} (Baileys Multi-Device)`);
 });
