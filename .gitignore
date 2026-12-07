@@ -101,3 +101,8 @@ frontend-warmpulse/downloads/*.apk
 
 # ZCode session data
 .zcode/
+
+# Local OpenWA runtime checkout
+ops/openwa/local/
+ops/openwa/local-bridge/node_modules/
+ops/openwa/local-bridge/sessions/

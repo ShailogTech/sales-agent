@@ -38,7 +38,7 @@ export function NotificationsPage() {
     <div className="page">
       <PageHeader
         title="Notifications Center"
-        subtitle={`Real-time alerts from prospect replies, inbound OpenWA WhatsApp messages, booked calendar meetings, and Process Automation triggers (${fmtNumber(loaded.data?.unreadCount ?? 0)} unread).`}
+        subtitle={`Real-time alerts from prospect replies, inbound OpenWA WhatsApp messages, booked calendar meetings, and Replies & Rules triggers (${fmtNumber(loaded.data?.unreadCount ?? 0)} unread).`}
         actions={
           <button
             type="button"

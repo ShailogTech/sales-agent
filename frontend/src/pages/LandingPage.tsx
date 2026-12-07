@@ -1,7 +1,17 @@
+import { useEffect, useState } from 'react';
 import { DemoBooking } from '../components/DemoBooking';
 import { Lightfall } from '../components/Lightfall';
 import { SpecularButton } from '../components/SpecularButton';
 import { MarketingLayout } from '../marketing/MarketingLayout';
+import {
+  TIERS,
+  detectCurrency,
+  formatMoney,
+  setSavedCurrency,
+  signupHref,
+  type Currency,
+  type Interval,
+} from '../marketing/pricing';
 import { BuiltBy, Proof, SafetyPromises, SampleAudit } from '../marketing/TrustSections';
 import { useDocumentMeta } from '../marketing/seo';
 
@@ -16,6 +26,17 @@ import { useDocumentMeta } from '../marketing/seo';
  */
 export function LandingPage({ onEnterDashboard }: { onEnterDashboard?: () => void }) {
   useDocumentMeta('/');
+  const [currency, setCurrency] = useState<Currency>('INR');
+  const [interval, setInterval_] = useState<Interval>('month');
+
+  useEffect(() => {
+    setCurrency(detectCurrency());
+  }, []);
+
+  const chooseCurrency = (c: Currency) => {
+    setCurrency(c);
+    setSavedCurrency(c);
+  };
 
   return (
     <MarketingLayout onEnterDashboard={onEnterDashboard}>
@@ -136,7 +157,7 @@ export function LandingPage({ onEnterDashboard }: { onEnterDashboard?: () => voi
         </div>
         <div className="mk-grid-3">
           <article id="lead-automation" className="mk-card">
-            <span className="mk-sample-tag">Lead automation</span>
+            <span className="mk-sample-tag">Find Customers</span>
             <h3>Targeted buyer discovery</h3>
             <ul className="mk-list">
               <li>Product-aware ICP matching from what you sell</li>
@@ -145,21 +166,21 @@ export function LandingPage({ onEnterDashboard }: { onEnterDashboard?: () => voi
             </ul>
           </article>
           <article id="sales-automation" className="mk-card mk-card-accent">
-            <span className="mk-sample-tag">Sales automation</span>
-            <h3>Inbox warmup &amp; sequences</h3>
+            <span className="mk-sample-tag">Reach Out</span>
+            <h3>Follow-ups, WhatsApp &amp; calls</h3>
             <ul className="mk-list">
               <li>Automated peer-inbox warmup &amp; spam rescue</li>
-              <li>Multi-step cold outreach &amp; smart follow-ups</li>
-              <li>Unified webmail &amp; reply classification</li>
+              <li>Multi-step email, WhatsApp &amp; Asterisk/FreePBX calls</li>
+              <li>LinkedIn Lead Sync &amp; Twenty CRM integration</li>
             </ul>
           </article>
           <article id="process-automation" className="mk-card">
-            <span className="mk-sample-tag">Process automation</span>
-            <h3>Workflows &amp; approvals</h3>
+            <span className="mk-sample-tag">Replies &amp; Rules</span>
+            <h3>Conversations, alerts &amp; rules</h3>
             <ul className="mk-list">
-              <li>Human-in-the-loop To Do &amp; WhatsApp approvals</li>
-              <li>Scheduled autopilot runs &amp; daily digests</li>
-              <li>CRM pipeline stages from Lead to Won</li>
+              <li>Unified customer timeline across email, WhatsApp &amp; calls</li>
+              <li>Automatic if-this-then-that triggers &amp; instant alerts</li>
+              <li>CRM pipeline stages from first reply to Won</li>
             </ul>
           </article>
         </div>
@@ -232,6 +253,80 @@ export function LandingPage({ onEnterDashboard }: { onEnterDashboard?: () => voi
 
       <Proof />
       <BuiltBy />
+
+      {/* ---------- PRICING PREVIEW + CURRENCY FORMAT ---------- */}
+      <section id="home-pricing" className="lp-section mk-section">
+        <div className="lp-section-head">
+          <span className="mk-sample-tag">Pricing &amp; Formats</span>
+          <h2>Simple plans in your currency</h2>
+          <p className="lp-section-sub">
+            Switch between Indian (INR ₹) and US/Global (USD $) formatting, or compare monthly and yearly plans.
+          </p>
+        </div>
+
+        <div className="mk-toggles">
+          <div className="mk-toggle" role="group" aria-label="Currency format">
+            <button
+              type="button"
+              aria-pressed={currency === 'INR'}
+              onClick={() => chooseCurrency('INR')}
+            >
+              INR ₹ <em>India</em>
+            </button>
+            <button
+              type="button"
+              aria-pressed={currency === 'USD'}
+              onClick={() => chooseCurrency('USD')}
+            >
+              USD $ <em>Global</em>
+            </button>
+          </div>
+          <div className="mk-toggle" role="group" aria-label="Billing interval">
+            <button
+              type="button"
+              aria-pressed={interval === 'month'}
+              onClick={() => setInterval_('month')}
+            >
+              Monthly
+            </button>
+            <button
+              type="button"
+              aria-pressed={interval === 'year'}
+              onClick={() => setInterval_('year')}
+            >
+              Yearly <em>2 months free</em>
+            </button>
+          </div>
+        </div>
+
+        <div className="mk-grid-3 mk-gap-top">
+          {TIERS.map((t) => {
+            const yearly = interval === 'year';
+            const amount = currency === 'INR' ? (yearly ? t.inrYear : t.inr) : yearly ? t.usdYear : t.usd;
+            return (
+              <article key={t.id} className={`mk-card ${t.popular ? 'mk-card-accent' : ''}`}>
+                {t.popular && <span className="mk-sample-tag">Most popular</span>}
+                <h3>{t.name}</h3>
+                <p>{t.blurb}</p>
+                <div className="mk-price">
+                  <strong>{formatMoney(amount, currency)}</strong>
+                  <span>/ {yearly ? 'year' : 'month'}</span>
+                </div>
+                <ul className="mk-list">
+                  {t.features.slice(0, 4).map((f) => (
+                    <li key={f}>{f}</li>
+                  ))}
+                </ul>
+                <div className="mk-gap-top">
+                  <a className="lp-cta lp-cta-solid" href={signupHref(t.id, interval)}>
+                    Start {t.name} →
+                  </a>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      </section>
 
       {/* ---------- CONTACT / BOOK A DEMO ---------- */}
       <DemoBooking />

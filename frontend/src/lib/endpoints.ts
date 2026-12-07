@@ -25,6 +25,7 @@ import type {
   AgentKey,
   AutomationLog,
   AutomationRule,
+  CallLog,
   ChatMessage,
   ConversationDetail,
   ConversationThreadSummary,
@@ -825,4 +826,37 @@ export async function queueLinkedInTaskForLead(
 ): Promise<Result<OutreachTask>> {
   if (await inDemo()) return demoFail();
   return attempt(() => request<OutreachTask>(`/leads/${leadId}/linkedin_task/`, post(body)));
+}
+
+export async function getCalls(): Promise<CallLog[]> {
+  if (await inDemo()) return [];
+  return request<CallLog[]>('/calls/');
+}
+
+export async function originateCall(body: {
+  leadId?: number | null;
+  toNumber: string;
+  provider: string;
+  extension?: string;
+  fromNumber?: string;
+  aiVoiceEngine?: string;
+  recordingNoticePlayed?: boolean;
+  notes?: string;
+}): Promise<Result<CallLog>> {
+  if (await inDemo()) return demoFail();
+  return attempt(() => request<CallLog>('/calls/originate/', post(body), 15_000));
+}
+
+export async function disposeCall(
+  callId: number,
+  body: {
+    disposition: string;
+    durationSec?: number;
+    notes?: string;
+    transcript?: string;
+    recordingConsent?: boolean;
+  },
+): Promise<Result<CallLog>> {
+  if (await inDemo()) return demoFail();
+  return attempt(() => request<CallLog>(`/calls/${callId}/dispose/`, post(body)));
 }

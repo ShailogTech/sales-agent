@@ -86,8 +86,29 @@ export const formatInr = (n: number) => `₹${inrFmt.format(n)}`;
 export const formatUsd = (n: number) => `$${usdFmt.format(n)}`;
 export const formatMoney = (n: number, c: Currency) => (c === 'INR' ? formatInr(n) : formatUsd(n));
 
-/** Currency default: Asia/Kolkata → INR, else USD. Safe during prerender (falls back to INR, the India-first default). */
+const CURRENCY_STORAGE_KEY = 'warmpulse:currency';
+
+export function getSavedCurrency(): Currency | null {
+  try {
+    const v = window.localStorage.getItem(CURRENCY_STORAGE_KEY);
+    return v === 'INR' || v === 'USD' ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setSavedCurrency(c: Currency): void {
+  try {
+    window.localStorage.setItem(CURRENCY_STORAGE_KEY, c);
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Currency default: saved choice → Asia/Kolkata (INR), else USD. Safe during prerender (falls back to INR, the India-first default). */
 export function detectCurrency(): Currency {
+  const saved = getSavedCurrency();
+  if (saved) return saved;
   try {
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
     if (!tz) return 'INR';
@@ -104,14 +125,15 @@ export const signupHref = (code: string, interval: Interval) =>
 export const BONUS_DAYS = 10;
 export const REFUND_WINDOW_DAYS = 10;
 
-/** The tool stack WarmPulse replaces — approximate entry-level list prices (USD / month). */
+/** The tool stack WarmPulse replaces — approximate entry-level list prices (USD & INR / month). */
 export const STACK = [
-  { tool: 'Apollo', job: 'contact data', usd: 59 },
-  { tool: 'Clay', job: 'enrichment and research', usd: 149 },
-  { tool: 'ChatGPT', job: 'writing the email', usd: 20 },
-  { tool: 'Instantly', job: 'sending and warmup', usd: 37 },
+  { tool: 'Apollo', job: 'contact data', usd: 59, inr: 4999 },
+  { tool: 'Clay', job: 'enrichment and research', usd: 149, inr: 12599 },
+  { tool: 'ChatGPT', job: 'writing the email', usd: 20, inr: 1699 },
+  { tool: 'Instantly', job: 'sending and warmup', usd: 37, inr: 3149 },
 ];
 export const STACK_TOTAL_USD = STACK.reduce((s, x) => s + x.usd, 0);
+export const STACK_TOTAL_INR = STACK.reduce((s, x) => s + x.inr, 0);
 
 export const FAQ: { q: string; a: string }[] = [
   {

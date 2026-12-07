@@ -489,13 +489,20 @@ export type IntegrationProvider =
   | 'google_calendar'
   | 'webhook'
   | 'n8n'
+  | 'activepieces'
   | 'zapier'
   | 'slack'
   | 'teams'
+  | 'twenty_crm'
   | 'zoho_crm'
   | 'hubspot'
   | 'pipedrive'
-  | 'google_sheets';
+  | 'google_sheets'
+  | 'asterisk_freepbx'
+  | 'exotel'
+  | 'vobiz'
+  | 'telnyx'
+  | 'plivo';
 
 export interface IntegrationConnection {
   id: number;
@@ -521,7 +528,34 @@ export type TriggerEvent =
   | 'whatsapp.received'
   | 'deal.stage_changed'
   | 'meeting.booked'
-  | 'task.completed';
+  | 'task.completed'
+  | 'call.completed';
+
+
+export interface CallLog {
+  id: number;
+  leadId: number | null;
+  company: string;
+  provider: string;
+  providerLabel: string;
+  direction: 'outbound' | 'inbound';
+  toNumber: string;
+  fromNumber: string;
+  extension: string;
+  status: string;
+  disposition: string;
+  durationSec: number;
+  aiVoiceEngine: string;
+  recordingNoticePlayed: boolean;
+  recordingConsent: boolean;
+  transcript: string;
+  notes: string;
+  externalCallId: string;
+  error: string;
+  startedAt: string | null;
+  endedAt: string | null;
+  createdAt: string;
+}
 
 export interface TriggerAction {
   type:

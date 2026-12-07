@@ -17,14 +17,14 @@ import { fmtDateTime, fmtNumber } from '../lib/format';
 import { useAsync } from '../lib/hooks';
 import type { IntegrationConnection, IntegrationProvider } from '../lib/types';
 
-type HubTab = 'linkedin' | 'calendars' | 'webhooks' | 'crms' | 'sheets';
+type HubTab = 'linkedin' | 'calendars' | 'webhooks' | 'crms' | 'sheets' | 'calls';
 
 const PROVIDER_META: Record<
   IntegrationProvider,
   { label: string; group: HubTab; urlLabel: string; urlPlaceholder: string; needsKey: boolean }
 > = {
   linkedin: {
-    label: 'LinkedIn Workflow',
+    label: 'LinkedIn Lead Sync & Workflow',
     group: 'linkedin',
     urlLabel: 'Company LinkedIn page (optional)',
     urlPlaceholder: 'https://www.linkedin.com/company/your-company',
@@ -65,6 +65,13 @@ const PROVIDER_META: Record<
     urlPlaceholder: 'https://outlook.office.com/webhook/...',
     needsKey: false,
   },
+  activepieces: {
+    label: 'Activepieces Flow Webhook (Recommended)',
+    group: 'webhooks',
+    urlLabel: 'Activepieces webhook trigger URL',
+    urlPlaceholder: 'https://cloud.activepieces.com/api/v1/webhooks/...',
+    needsKey: false,
+  },
   n8n: {
     label: 'n8n Workflow Webhook',
     group: 'webhooks',
@@ -84,6 +91,13 @@ const PROVIDER_META: Record<
     group: 'webhooks',
     urlLabel: 'HTTPS endpoint URL',
     urlPlaceholder: 'https://api.yourdomain.com/warmpulse-events',
+    needsKey: true,
+  },
+  twenty_crm: {
+    label: 'Twenty CRM (Recommended · GraphQL/REST)',
+    group: 'crms',
+    urlLabel: 'Twenty base URL (leave blank for https://api.twenty.com or enter self-hosted URL)',
+    urlPlaceholder: 'https://crm.yourdomain.com',
     needsKey: true,
   },
   zoho_crm: {
@@ -113,6 +127,41 @@ const PROVIDER_META: Record<
     urlLabel: 'Google Sheet share/CSV link',
     urlPlaceholder: 'https://docs.google.com/spreadsheets/d/.../edit',
     needsKey: false,
+  },
+  asterisk_freepbx: {
+    label: 'Asterisk 22 + FreePBX 17 (AMI/ARI)',
+    group: 'calls',
+    urlLabel: 'Asterisk ARI URL (e.g. https://pbx.yourdomain.com:8089)',
+    urlPlaceholder: 'https://pbx.yourdomain.com:8089',
+    needsKey: true,
+  },
+  exotel: {
+    label: 'Exotel (India PSTN)',
+    group: 'calls',
+    urlLabel: 'Exotel / Voice bridge webhook URL',
+    urlPlaceholder: 'https://api.exotel.com/v1/Accounts/...',
+    needsKey: true,
+  },
+  vobiz: {
+    label: 'Vobiz (India SIP/PSTN)',
+    group: 'calls',
+    urlLabel: 'Vobiz call bridge URL',
+    urlPlaceholder: 'https://api.vobiz.in/...',
+    needsKey: true,
+  },
+  telnyx: {
+    label: 'Telnyx SIP (Global)',
+    group: 'calls',
+    urlLabel: 'Telnyx Call Control / bridge URL',
+    urlPlaceholder: 'https://api.telnyx.com/v2/calls',
+    needsKey: true,
+  },
+  plivo: {
+    label: 'Plivo SIP (Global)',
+    group: 'calls',
+    urlLabel: 'Plivo Voice / bridge URL',
+    urlPlaceholder: 'https://api.plivo.com/v1/Account/...',
+    needsKey: true,
   },
 };
 
@@ -146,8 +195,9 @@ export function IntegrationsPage() {
       linkedin: 'linkedin',
       calendars: 'calendly',
       webhooks: 'slack',
-      crms: 'hubspot',
+      crms: 'twenty_crm',
       sheets: 'google_sheets',
+      calls: 'asterisk_freepbx',
     };
     setProvider(defaultProv[next]);
     setConnName('');
@@ -250,16 +300,17 @@ export function IntegrationsPage() {
     <div className="page">
       <PageHeader
         title="LinkedIn & Business Integrations"
-        subtitle="Connect LinkedIn outreach workflows, Calendly / Cal.com / Google Calendar booking webhooks, Slack / Teams / n8n / Zapier, external CRMs (HubSpot, Zoho, Pipedrive), and Google Sheets / CSV."
+        subtitle="Connect Twenty CRM, LinkedIn Lead Sync API, Activepieces / n8n / Slack / Teams, Calendars, Asterisk/FreePBX Calling, and Google Sheets / CSV."
       />
 
       <nav className="subtabs" aria-label="Integration categories">
         {(
           [
-            ['linkedin', 'LinkedIn Workflow'],
+            ['linkedin', 'LinkedIn & Lead Sync'],
+            ['crms', 'CRM Sync (Twenty / HubSpot / Zoho)'],
+            ['webhooks', 'Activepieces, n8n & Slack'],
             ['calendars', 'Calendars & Meetings'],
-            ['webhooks', 'Slack, Teams & n8n'],
-            ['crms', 'CRM Sync (Zoho / HubSpot / Pipedrive)'],
+            ['calls', 'Calling (Asterisk + FreePBX)'],
             ['sheets', 'Google Sheets & CSV'],
           ] as const
         ).map(([key, label]) => (
@@ -320,11 +371,11 @@ export function IntegrationsPage() {
           </section>
 
           <section className="panel">
-            <h3 style={{ marginTop: 0 }}>How safe LinkedIn automation works</h3>
+            <h3 style={{ marginTop: 0 }}>Compliant LinkedIn + CRM Pipeline</h3>
             <ul className="clean-bullets">
-              <li>Cloud headless bots trigger LinkedIn security checkpoints and account bans.</li>
-              <li>WarmPulse enriches leads, pre-fills your 300-char connection note, tracks pending touches in <strong>Tasks</strong>, and auto-cancels them the moment a lead replies by email or WhatsApp.</li>
-              <li>Combine with <strong>Process Automation → Triggers</strong> to auto-create a LinkedIn task whenever a lead scores ≥ 80!</li>
+              <li><strong>Official Lead Sync API only:</strong> Connect LinkedIn Ads &amp; Lead Gen Forms via a fast (&lt;3s) HTTPS webhook below (60-day token refresh, Account Admin / Campaign Manager role).</li>
+              <li><strong>No scrapers or extensions:</strong> Automated invites/DMs and browser scrapers breach Section 8.2 and risk account bans. Use the manual 1-click launcher (~10–25 invites/day) instead.</li>
+              <li><strong>Privacy &amp; Compliance built-in:</strong> Every lead logs <code>source</code>, <code>legal_basis</code>, <code>jurisdiction</code> (DPDP / GDPR / PECR / CA), <code>do_not_contact</code>, and an 18-month cold prospect retention window, synced to <strong>Twenty CRM</strong>.</li>
             </ul>
           </section>
         </div>
@@ -434,8 +485,14 @@ export function IntegrationsPage() {
             ) : (
               <div className="crm-list-stack">
                 {filteredConnections.map((c) => {
+                  const webhookPath =
+                    c.provider === 'linkedin'
+                      ? `/api/webhooks/linkedin/${c.webhookToken}/`
+                      : ['asterisk_freepbx', 'exotel', 'vobiz', 'telnyx', 'plivo'].includes(c.provider)
+                        ? `/api/webhooks/calls/${c.webhookToken}/`
+                        : `/api/webhooks/calendar/${c.webhookToken}/`;
                   const webhookUrl = c.webhookToken
-                    ? `${window.location.origin}/api/webhooks/calendar/${c.webhookToken}/`
+                    ? `${window.location.origin}${webhookPath}`
                     : '';
                   return (
                     <article key={c.id} className="task-card">

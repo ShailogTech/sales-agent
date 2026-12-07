@@ -121,7 +121,7 @@ export function TriggersPage() {
     <div className="page">
       <PageHeader
         title="Triggers & Workflow Rules"
-        subtitle="Event → Condition → Action process automation across leads, replies, WhatsApp, meetings, tasks, and external webhooks."
+        subtitle="Automatic rules (When X happens → Do Y) across leads, replies, WhatsApp, calls, meetings, tasks, and webhooks."
         actions={
           <div className="crm-card-row">
             <button type="button" className="btn" onClick={() => setTab('playbooks')}>

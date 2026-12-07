@@ -5,10 +5,10 @@ from rest_framework import serializers
 
 from .ai import llm_ready_for
 from .lead_gate import lead_fetch_message, missing_lead_data
-from .models import (AutomationLog, AutomationRule, Enrollment, IntegrationConnection, OutreachTask,
-                     Sequence, SequenceStep, WhatsAppMessage, WhatsAppTemplate, WorkspaceNotification,
-                     AgentConfig, AppSettings, ChatMessage, EmailDraft, EmailTemplate, Lead, Mailbox,
-                     PipelineRun, Potential, Reply, SearchProfile)
+from .models import (AutomationLog, AutomationRule, CallLog, Enrollment, IntegrationConnection,
+                     OutreachTask, Sequence, SequenceStep, WhatsAppMessage, WhatsAppTemplate,
+                     WorkspaceNotification, AgentConfig, AppSettings, ChatMessage, EmailDraft,
+                     EmailTemplate, Lead, Mailbox, PipelineRun, Potential, Reply, SearchProfile)
 
 
 def rel_time(dt):
@@ -35,11 +35,20 @@ class LeadSerializer(serializers.ModelSerializer):
     contactEmail = serializers.CharField(source='contact_email', required=False, allow_blank=True)
     contactPhone = serializers.CharField(source='contact_phone', required=False, allow_blank=True)
     linkedinUrl = serializers.CharField(source='linkedin_url', required=False, allow_blank=True)
+    doNotContact = serializers.BooleanField(source='do_not_contact', required=False)
+    legalBasis = serializers.CharField(source='legal_basis', required=False, allow_blank=True)
+    jurisdiction = serializers.CharField(required=False, allow_blank=True)
+    firstTouchNoticeSent = serializers.BooleanField(source='first_touch_notice_sent', required=False)
+    retentionExpiresAt = serializers.DateTimeField(source='retention_expires_at', required=False, allow_null=True)
+    twentyCompanyId = serializers.CharField(source='twenty_company_id', read_only=True)
+    twentyPersonId = serializers.CharField(source='twenty_person_id', read_only=True)
 
     class Meta:
         model = Lead
         fields = ['id', 'company', 'industry', 'website', 'score', 'source', 'profiled',
                   'state', 'country', 'hasWebsite', 'contactEmail', 'contactPhone', 'linkedinUrl',
+                  'doNotContact', 'legalBasis', 'jurisdiction', 'firstTouchNoticeSent',
+                  'retentionExpiresAt', 'twentyCompanyId', 'twentyPersonId',
                   'findings', 'description', 'discovered', 'discoveredAt']
 
     def get_discovered(self, obj):
@@ -795,3 +804,28 @@ class WorkspaceNotificationSerializer(serializers.ModelSerializer):
     class Meta:
         model = WorkspaceNotification
         fields = ['id', 'kind', 'title', 'body', 'linkPage', 'linkSub', 'leadId', 'isRead', 'createdAt']
+
+
+class CallLogSerializer(serializers.ModelSerializer):
+    leadId = serializers.IntegerField(source='lead_id', read_only=True)
+    company = serializers.CharField(source='lead.company', read_only=True, default='')
+    providerLabel = serializers.CharField(source='get_provider_display', read_only=True)
+    toNumber = serializers.CharField(source='to_number')
+    fromNumber = serializers.CharField(source='from_number', required=False, allow_blank=True)
+    durationSec = serializers.IntegerField(source='duration_sec', required=False)
+    aiVoiceEngine = serializers.CharField(source='ai_voice_engine', required=False, allow_blank=True)
+    recordingNoticePlayed = serializers.BooleanField(source='recording_notice_played', required=False)
+    recordingConsent = serializers.BooleanField(source='recording_consent', required=False)
+    externalCallId = serializers.CharField(source='external_call_id', read_only=True)
+    startedAt = serializers.DateTimeField(source='started_at', read_only=True)
+    endedAt = serializers.DateTimeField(source='ended_at', read_only=True)
+    createdAt = serializers.DateTimeField(source='created_at', read_only=True)
+
+    class Meta:
+        model = CallLog
+        fields = [
+            'id', 'leadId', 'company', 'provider', 'providerLabel', 'direction',
+            'toNumber', 'fromNumber', 'extension', 'status', 'disposition',
+            'durationSec', 'aiVoiceEngine', 'recordingNoticePlayed', 'recordingConsent',
+            'transcript', 'notes', 'externalCallId', 'error', 'startedAt', 'endedAt', 'createdAt',
+        ]

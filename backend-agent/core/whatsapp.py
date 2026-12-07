@@ -124,12 +124,20 @@ def workspace_session_name():
 
 
 def effective_openwa_config(s=None):
-    """Resolve (base_url, api_key): workspace override wins, else platform internal OpenWA."""
+    """Resolve (base_url, api_key): valid http(s) workspace override wins (ignoring
+    legacy http://whatsapp-sidecar:8002 or browser-autofilled non-URLs), else
+    platform internal OpenWA."""
     s = s or AppSettings.load()
-    base = ((s.whatsapp_sidecar_url or '').strip() or
+    raw_override = (s.whatsapp_sidecar_url or '').strip()
+    if (
+        not raw_override.startswith(('http://', 'https://'))
+        or raw_override in ('http://whatsapp-sidecar:8002', 'http://whatsapp-sidecar:8002/')
+    ):
+        raw_override = ''
+    base = (raw_override or
             os.environ.get('OPENWA_URL', 'http://127.0.0.1:2785').strip()).rstrip('/')
-    key = ((s.whatsapp_secret or '').strip() or
-           os.environ.get('OPENWA_API_KEY', 'warmpulse-openwa-internal').strip())
+    key = ((s.whatsapp_secret or '').strip() if raw_override else '') or \
+        os.environ.get('OPENWA_API_KEY', 'warmpulse-openwa-internal').strip()
     return base, key
 
 
@@ -171,7 +179,7 @@ def _session_id(s=None, ensure=False):
             if row.get('name') == target:
                 return row.get('id')
         # backwards-compatible fallback for single-tenant legacy 'sales' session
-        if target == 'wp-ws-1':
+        if not any((r.get('name') or '').startswith('wp-ws-') for r in rows):
             for row in rows:
                 if row.get('name') == LEGACY_OPENWA_SESSION:
                     return row.get('id')

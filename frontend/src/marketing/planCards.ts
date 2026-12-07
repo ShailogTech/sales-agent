@@ -35,14 +35,12 @@ export function planCardDataUri(t: Tier, currency: Currency, yearly: boolean): s
       `<text x="454" y="70" text-anchor="middle" font-family="${FONT}" font-size="16" font-weight="800" letter-spacing="1.5" fill="#ffffff">MOST POPULAR</text>`
     : '';
 
-  // ALL features — with the static grid gone this card is the only place the
-  // full plan contents appear, so nothing is sliced off (7 rows × 48px fits
-  // between the divider and the footer with room to spare).
+  // ALL features — larger high-contrast typography so every line is crisp inside DepthCarousel
   const features = t.features
     .map(
       (f, i) =>
-        `<text x="48" y="${352 + i * 48}" font-family="${FONT}" font-size="19" fill="${ACCENT}" font-weight="700">\u2713</text>` +
-        `<text x="74" y="${352 + i * 48}" font-family="${FONT}" font-size="19" fill="#d6d3d1">${esc(f)}</text>`
+        `<text x="44" y="${336 + i * 54}" font-family="${FONT}" font-size="24" fill="${ACCENT}" font-weight="800">\u2713</text>` +
+        `<text x="78" y="${336 + i * 54}" font-family="${FONT}" font-size="23.5" font-weight="500" fill="#fafaf9">${esc(f)}</text>`
     )
     .join('');
 
@@ -53,13 +51,13 @@ export function planCardDataUri(t: Tier, currency: Currency, yearly: boolean): s
     `</linearGradient></defs>` +
     border +
     tag +
-    `<text x="48" y="112" font-family="${FONT}" font-size="44" font-weight="700" fill="#fafaf9">${esc(t.name)}</text>` +
-    `<text x="48" y="210" font-family="${FONT}" font-size="64" font-weight="800" fill="${priceColor}">${esc(formatMoney(amount, currency))}</text>` +
-    `<text x="48" y="252" font-family="${FONT}" font-size="24" fill="#a8a29e">/${yearly ? 'year' : 'month'}</text>` +
-    `<line x1="48" y1="292" x2="552" y2="292" stroke="#292524" stroke-width="2"/>` +
+    `<text x="44" y="108" font-family="${FONT}" font-size="48" font-weight="800" fill="#ffffff">${esc(t.name)}</text>` +
+    `<text x="44" y="204" font-family="${FONT}" font-size="68" font-weight="800" fill="${priceColor}">${esc(formatMoney(amount, currency))}</text>` +
+    `<text x="44" y="248" font-family="${FONT}" font-size="26" font-weight="500" fill="#d6d3d1">/${yearly ? 'year' : 'month'}</text>` +
+    `<line x1="44" y1="280" x2="556" y2="280" stroke="#3f3a36" stroke-width="2"/>` +
     features +
-    `<circle cx="56" cy="742" r="8" fill="${ACCENT}"/>` +
-    `<text x="74" y="750" font-family="${FONT}" font-size="20" font-weight="600" fill="#d6d3d1">WarmPulse</text>` +
+    `<circle cx="52" cy="750" r="9" fill="${ACCENT}"/>` +
+    `<text x="72" y="758" font-family="${FONT}" font-size="22" font-weight="700" fill="#e7e5e4">WarmPulse</text>` +
     `</svg>`;
 
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;

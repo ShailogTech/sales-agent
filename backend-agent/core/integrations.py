@@ -1,6 +1,6 @@
-"""Business software & outreach integrations — LinkedIn, Calendars, Webhooks,
-Slack/Teams, n8n/Zapier, External CRMs (Zoho, HubSpot, Pipedrive), and Google
-Sheets / CSV sync."""
+"""Business software & outreach integrations — Twenty CRM, LinkedIn Lead Sync,
+Calendars, Webhooks, Slack/Teams, Activepieces/n8n/Zapier, External CRMs
+(Zoho, HubSpot, Pipedrive), and Google Sheets / CSV sync."""
 
 import csv
 import hashlib
@@ -62,6 +62,7 @@ def ensure_webhook_token(conn):
 OUTBOUND_EVENT_PROVIDERS = {
     IntegrationConnection.Providers.WEBHOOK,
     IntegrationConnection.Providers.N8N,
+    IntegrationConnection.Providers.ACTIVEPIECES,
     IntegrationConnection.Providers.ZAPIER,
     IntegrationConnection.Providers.SLACK,
     IntegrationConnection.Providers.TEAMS,
@@ -123,14 +124,160 @@ def dispatch_outbound_webhooks(event_name, payload):
 
 
 # ------------------------------------------------------------------
-# External CRM Push (HubSpot, Pipedrive, Zoho CRM)
+# External CRM Push (Twenty CRM, HubSpot, Pipedrive, Zoho CRM)
 # ------------------------------------------------------------------
 
 CRM_PROVIDERS = {
+    IntegrationConnection.Providers.TWENTY_CRM,
     IntegrationConnection.Providers.HUBSPOT,
     IntegrationConnection.Providers.PIPEDRIVE,
     IntegrationConnection.Providers.ZOHO_CRM,
 }
+
+
+def _twenty_base_url(conn):
+    base = (conn.target_url or '').strip().rstrip('/') or 'https://api.twenty.com'
+    return _assert_safe_public_url(base).rstrip('/')
+
+
+def _twenty_headers(conn):
+    if not (conn.api_key or '').strip():
+        raise IntegrationError('Twenty CRM API key (Bearer token) is required.')
+    return {
+        'Authorization': f'Bearer {conn.api_key.strip()}',
+        'Content-Type': 'application/json',
+        'User-Agent': 'WarmPulse-TwentySync/1.0',
+    }
+
+
+def _extract_domain(website):
+    raw = (website or '').strip()
+    if not raw:
+        return ''
+    if '://' not in raw:
+        raw = 'https://' + raw
+    return (urlparse(raw).hostname or '').lower()
+
+
+def test_twenty_connection(conn):
+    base = _twenty_base_url(conn)
+    headers = _twenty_headers(conn)
+    try:
+        resp = requests.get(f'{base}/rest/companies', params={'limit': 1}, headers=headers, timeout=HTTP_TIMEOUT)
+        resp.raise_for_status()
+        IntegrationConnection.objects.filter(pk=conn.pk).update(
+            last_synced_at=timezone.now(), last_error='', updated_at=timezone.now())
+        return True
+    except Exception as exc:
+        err = str(exc)[:480]
+        IntegrationConnection.objects.filter(pk=conn.pk).update(
+            last_error=err, updated_at=timezone.now())
+        raise IntegrationError(err) from exc
+
+
+def push_lead_to_twenty(lead, conn):
+    """Upsert Company + Person + compliance/call Note into Twenty CRM REST API."""
+    base = _twenty_base_url(conn)
+    headers = _twenty_headers(conn)
+    domain = _extract_domain(lead.website)
+
+    company_payload = {'name': lead.company}
+    if domain:
+        company_payload['domainName'] = {'primaryLinkUrl': f'https://{domain}', 'primaryLinkLabel': domain}
+
+    company_id = (lead.twenty_company_id or '').strip()
+    if company_id:
+        resp = requests.patch(f'{base}/rest/companies/{company_id}', headers=headers, json=company_payload, timeout=HTTP_TIMEOUT)
+        if resp.status_code == 404:
+            company_id = ''
+        else:
+            resp.raise_for_status()
+
+    if not company_id:
+        resp = requests.post(f'{base}/rest/companies', headers=headers, json=company_payload, timeout=HTTP_TIMEOUT)
+        resp.raise_for_status()
+        data = resp.json() if resp.content else {}
+        company_obj = data.get('data', {}).get('createCompany') or data.get('data') or data
+        company_id = str(company_obj.get('id') or '')
+
+    person_id = (lead.twenty_person_id or '').strip()
+    if lead.contact_email or lead.contact_phone or lead.linkedin_url:
+        person_payload = {
+            'name': {'firstName': lead.company[:60], 'lastName': 'Contact'},
+        }
+        if company_id:
+            person_payload['companyId'] = company_id
+        if lead.contact_email:
+            person_payload['emails'] = {'primaryEmail': lead.contact_email}
+        if lead.contact_phone:
+            person_payload['phones'] = {'primaryPhoneNumber': lead.contact_phone}
+        if lead.linkedin_url:
+            person_payload['linkedinLink'] = {'primaryLinkUrl': lead.linkedin_url, 'primaryLinkLabel': 'LinkedIn'}
+
+        if person_id:
+            p_resp = requests.patch(f'{base}/rest/people/{person_id}', headers=headers, json=person_payload, timeout=HTTP_TIMEOUT)
+            if p_resp.status_code == 404:
+                person_id = ''
+            else:
+                p_resp.raise_for_status()
+        if not person_id:
+            p_resp = requests.post(f'{base}/rest/people', headers=headers, json=person_payload, timeout=HTTP_TIMEOUT)
+            p_resp.raise_for_status()
+            p_data = p_resp.json() if p_resp.content else {}
+            p_obj = p_data.get('data', {}).get('createPerson') or p_data.get('data') or p_data
+            person_id = str(p_obj.get('id') or '')
+
+    update_fields = []
+    if company_id and company_id != lead.twenty_company_id:
+        lead.twenty_company_id = company_id
+        update_fields.append('twenty_company_id')
+    if person_id and person_id != lead.twenty_person_id:
+        lead.twenty_person_id = person_id
+        update_fields.append('twenty_person_id')
+    if update_fields:
+        update_fields.append('updated_at')
+        lead.save(update_fields=update_fields)
+
+    IntegrationConnection.objects.filter(pk=conn.pk).update(
+        last_synced_at=timezone.now(), last_error='', updated_at=timezone.now())
+    return {'companyId': company_id, 'personId': person_id}
+
+
+def push_note_to_twenty(lead, title, body):
+    """Push a call transcript / activity note to all enabled Twenty CRM connections."""
+    if lead is None:
+        return 0
+    conns = list(IntegrationConnection.objects.filter(
+        enabled=True, provider=IntegrationConnection.Providers.TWENTY_CRM,
+    ))
+    pushed = 0
+    for c in conns:
+        try:
+            if not lead.twenty_company_id and not lead.twenty_person_id:
+                push_lead_to_twenty(lead, c)
+            base = _twenty_base_url(c)
+            headers = _twenty_headers(c)
+            note_resp = requests.post(
+                f'{base}/rest/notes',
+                headers=headers,
+                json={'title': (title or 'WarmPulse Activity')[:200], 'bodyV2': {'markdown': (body or '')[:4000]}},
+                timeout=HTTP_TIMEOUT,
+            )
+            note_resp.raise_for_status()
+            n_data = note_resp.json() if note_resp.content else {}
+            n_obj = n_data.get('data', {}).get('createNote') or n_data.get('data') or n_data
+            note_id = str(n_obj.get('id') or '')
+            if note_id and (lead.twenty_company_id or lead.twenty_person_id):
+                target = {'noteId': note_id}
+                if lead.twenty_person_id:
+                    target['personId'] = lead.twenty_person_id
+                elif lead.twenty_company_id:
+                    target['companyId'] = lead.twenty_company_id
+                requests.post(f'{base}/rest/noteTargets', headers=headers, json=target, timeout=HTTP_TIMEOUT)
+            pushed += 1
+        except Exception as exc:
+            log.warning('Twenty note push failed for lead %s: %s', lead.pk, exc)
+    return pushed
 
 
 def push_lead_to_crm(lead, conn=None):
@@ -158,7 +305,10 @@ def push_lead_to_crm(lead, conn=None):
     errors = []
     for c in conns:
         try:
-            if c.target_url:
+            if c.provider == IntegrationConnection.Providers.TWENTY_CRM:
+                push_lead_to_twenty(lead, c)
+                pushed += 1
+            elif c.target_url:
                 send_to_connection(c, 'crm.lead_sync', record)
                 pushed += 1
             elif c.provider == IntegrationConnection.Providers.HUBSPOT and c.api_key:
@@ -229,6 +379,106 @@ def create_linkedin_task_for_lead(lead, note='', priority='medium'):
         url=url,
         due_at=timezone.now(),
     )
+
+
+def _infer_jurisdiction(country, phone):
+    c = (country or '').strip().lower()
+    p = (phone or '').strip()
+    if c in ('india', 'in') or p.startswith('+91'):
+        return 'IN_DPDP'
+    if c in ('united kingdom', 'uk', 'gb', 'great britain') or p.startswith('+44'):
+        return 'UK_PECR'
+    if c in ('united states', 'usa', 'us') or p.startswith('+1'):
+        return 'US_CA'
+    if c in ('germany', 'france', 'spain', 'italy', 'netherlands', 'ireland', 'eu'):
+        return 'EU_GDPR'
+    return 'GLOBAL'
+
+
+def ingest_linkedin_lead_sync(conn, body):
+    """Ingest a LinkedIn Lead Sync API / Lead Gen Form webhook payload (<3s response).
+    Stores compliance fields (source, legal_basis, jurisdiction, retention_expires_at)
+    and syncs to Twenty CRM if enabled."""
+    from datetime import timedelta
+
+    nested = body.get('leadGenFormResponse') if isinstance(body.get('leadGenFormResponse'), dict) else body
+    if isinstance(nested.get('formResponse'), dict):
+        nested = nested['formResponse']
+
+    # Support both LinkedIn's answers[] format and normalized n8n/Activepieces flat JSON
+    answers = {}
+    for item in (nested.get('answers') or []):
+        if isinstance(item, dict):
+            key = str(item.get('questionId') or item.get('name') or '').strip().lower()
+            val = ''
+            ans_details = item.get('answerDetails') or {}
+            if isinstance(ans_details, dict) and isinstance(ans_details.get('textQuestionAnswer'), dict):
+                val = str(ans_details['textQuestionAnswer'].get('answer') or '')
+            else:
+                val = str(item.get('answer') or item.get('value') or '')
+            if key:
+                answers[key] = val.strip()
+
+    email = (nested.get('email') or answers.get('email') or answers.get('work_email') or '').strip().lower()
+    phone = (nested.get('phone') or nested.get('phoneNumber') or answers.get('phone') or '').strip()
+    first = (nested.get('firstName') or answers.get('first_name') or '').strip()
+    last = (nested.get('lastName') or answers.get('last_name') or '').strip()
+    company = (
+        nested.get('company')
+        or nested.get('companyName')
+        or answers.get('company')
+        or answers.get('company_name')
+        or f'{first} {last}'.strip()
+        or (email.split('@')[0] if email else 'LinkedIn Lead')
+    ).strip()
+    country = (nested.get('country') or answers.get('country') or '').strip()
+    linkedin_url = (nested.get('linkedinUrl') or nested.get('profileUrl') or '').strip()
+    campaign = (nested.get('campaignName') or nested.get('formName') or 'Lead Gen Form').strip()
+    jurisdiction = (nested.get('jurisdiction') or _infer_jurisdiction(country, phone)).strip()
+
+    lead = None
+    if email:
+        lead = Lead.objects.filter(contact_email__iexact=email).first()
+    if lead is None and company:
+        lead = Lead.objects.filter(company__iexact=company).first()
+
+    retention_dt = timezone.now() + timedelta(days=540)  # 18-month cold prospect retention
+    if lead is None:
+        lead = Lead.objects.create(
+            company=company[:200],
+            contact_email=email[:200],
+            contact_phone=phone[:40],
+            country=country[:100],
+            linkedin_url=linkedin_url[:400],
+            source=f'LinkedIn Lead Sync ({campaign})'[:300],
+            legal_basis='lead_gen_form',
+            jurisdiction=jurisdiction[:32],
+            retention_expires_at=retention_dt,
+            score=80,
+            profiled=True,
+        )
+    else:
+        lead.legal_basis = lead.legal_basis or 'lead_gen_form'
+        lead.jurisdiction = lead.jurisdiction or jurisdiction[:32]
+        if not lead.retention_expires_at:
+            lead.retention_expires_at = retention_dt
+        lead.save(update_fields=['legal_basis', 'jurisdiction', 'retention_expires_at', 'updated_at'])
+
+    IntegrationConnection.objects.filter(pk=conn.pk).update(
+        last_synced_at=timezone.now(), last_error='', updated_at=timezone.now())
+
+    try:
+        from .automation import emit_event
+        emit_event('lead.created', lead=lead, extra={'company': lead.company, 'source': 'LinkedIn Lead Sync'})
+    except Exception:
+        pass
+
+    try:
+        push_lead_to_crm(lead)
+    except Exception:
+        pass
+
+    return {'leadId': lead.pk, 'company': lead.company, 'legalBasis': lead.legal_basis, 'jurisdiction': lead.jurisdiction}
 
 
 # ------------------------------------------------------------------

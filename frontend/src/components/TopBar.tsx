@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { AutopilotPill } from './AutopilotPill';
-import { IconArrowLeft } from './icons';
 import { getNotifications, markNotificationRead } from '../lib/api';
 import { fmtNumber } from '../lib/format';
 import { moduleForPage, navigate, navigateModule } from '../lib/router';
@@ -30,9 +29,9 @@ const TITLES: Record<PageKey, string> = {
 };
 
 const MODULES: { key: ModuleKey; label: string; shortLabel: string }[] = [
-  { key: 'leads', label: 'Leads Automation', shortLabel: 'Leads' },
-  { key: 'sales', label: 'Sales Automation', shortLabel: 'Sales' },
-  { key: 'process', label: 'Process Automation', shortLabel: 'Process' },
+  { key: 'leads', label: 'Find Customers', shortLabel: 'Find' },
+  { key: 'sales', label: 'Reach Out', shortLabel: 'Outreach' },
+  { key: 'process', label: 'Replies & Rules', shortLabel: 'Replies' },
 ];
 
 interface NotificationItem {
@@ -236,20 +235,16 @@ export function TopBar({
 
   return (
     <header className="topbar">
-      <button className="menu-btn" onClick={onMenu} aria-label="Open navigation">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden>
-          <path d="M4 6h16M4 12h16M4 18h16" />
-        </svg>
-      </button>
-      {onBackToHome && (
-        <button type="button" className="topbar-home" onClick={onBackToHome} aria-label="Back to home">
-          <IconArrowLeft size={14} />
-          <span>Home</span>
+      <div className="topbar-left">
+        <button className="menu-btn" onClick={onMenu} aria-label="Open navigation">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden>
+            <path d="M4 6h16M4 12h16M4 18h16" />
+          </svg>
         </button>
-      )}
-      <div className="topbar-title">{TITLES[page]}</div>
+        <div className="topbar-title" title={TITLES[page]}>{TITLES[page]}</div>
+      </div>
 
-      {/* 3-Module Top Switcher: Leads Automation · Sales Automation · Process Automation */}
+      {/* 3-Module Top Switcher: Find Customers · Reach Out · Replies & Rules */}
       <nav className="module-switcher" aria-label="Automation modules">
         {MODULES.map((m) => {
           const isCurrent = activeModule === m.key;

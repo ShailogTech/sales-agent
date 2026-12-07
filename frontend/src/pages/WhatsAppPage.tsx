@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { EmptyState, LoadError, Skeleton, toast } from '../components/feedback';
 import { Chip, Field, PageHeader, Toggle } from '../components/ui';
 import {
@@ -29,6 +29,7 @@ export function WhatsAppPage() {
   const [qrLoading, setQrLoading] = useState(false);
   const [testPhone, setTestPhone] = useState('');
   const [testing, setTesting] = useState(false);
+  const [testDeliveredTo, setTestDeliveredTo] = useState('');
 
   const [composeLeadId, setComposeLeadId] = useState('');
   const [composePhone, setComposePhone] = useState('');
@@ -45,6 +46,31 @@ export function WhatsAppPage() {
   const messages = useAsync(() => getWhatsAppMessages(msgStatusFilter), [version, msgStatusFilter]);
   const templates = useAsync(() => getWhatsAppTemplates(), [version]);
   const leads = useAsync(() => getLeads(), []);
+
+  // Poll status every 3s while QR is on screen so pairing auto-detects immediately
+  useEffect(() => {
+    if (!qrData || status.data?.connected) return;
+    let alive = true;
+    const id = window.setInterval(async () => {
+      try {
+        const s = await getWhatsAppStatus(true);
+        if (!alive) return;
+        if (s.connected) {
+          setQrData('');
+          setVersion((v) => v + 1);
+          toast.success(
+            `WhatsApp connected successfully${s.phone ? ` (${s.phone})` : ''}!`,
+          );
+        }
+      } catch {
+        /* retry on next tick */
+      }
+    }, 3000);
+    return () => {
+      alive = false;
+      window.clearInterval(id);
+    };
+  }, [qrData, status.data?.connected]);
 
   const toggleEnabled = async (enabled: boolean) => {
     if (!settings.data) return;
@@ -82,10 +108,14 @@ export function WhatsAppPage() {
   const handleSendTest = async () => {
     if (!testPhone.trim()) return toast.error('Enter your phone number with country code.');
     setTesting(true);
+    setTestDeliveredTo('');
     const res = await testWhatsApp(testPhone.trim());
     setTesting(false);
     if (!res.ok) return toast.error(res.error);
-    toast.success(`Test WhatsApp sent to ${res.data.to ?? testPhone}.`);
+    const dest = res.data.to ?? testPhone.trim();
+    setTestDeliveredTo(dest);
+    toast.success(`Test WhatsApp sent to ${dest}.`);
+    setVersion((v) => v + 1);
   };
 
   const handleCompose = async (approveNow: boolean) => {
@@ -464,14 +494,52 @@ export function WhatsAppPage() {
               OpenWA runs internally inside the WarmPulse stack (`openwa:2785`) with an isolated session (`{st?.sessionName || 'wp-ws'}`) for your workspace—no external domain or third-party per-message fee.
             </p>
 
+            {st?.connected && (
+              <div
+                role="status"
+                style={{
+                  padding: '12px 14px',
+                  borderRadius: 12,
+                  background: 'rgba(22, 163, 74, 0.12)',
+                  border: '1px solid rgba(22, 163, 74, 0.35)',
+                  marginBottom: 14,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 4,
+                }}
+              >
+                <div className="crm-card-row">
+                  <span className="dot dot-success" />
+                  <strong style={{ color: 'var(--success-ink, #15803d)' }}>
+                    WhatsApp Connected Successfully
+                  </strong>
+                  <Chip tone="success">Live</Chip>
+                </div>
+                <small className="muted">
+                  {st.phone ? `Number: ${st.phone}` : 'Paired device active'}
+                  {st.pushName ? ` · Account: ${st.pushName}` : ''}
+                  {st.sessionName ? ` · Session: ${st.sessionName}` : ''}
+                </small>
+              </div>
+            )}
+
             <div className="crm-card-row" style={{ marginBottom: 14 }}>
+              {!st?.connected && (
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={qrLoading}
+                  onClick={() => void loadQr()}
+                >
+                  {qrLoading ? 'Generating QR…' : 'Show pairing QR code'}
+                </button>
+              )}
               <button
                 type="button"
-                className="btn btn-primary"
-                disabled={qrLoading}
-                onClick={() => void loadQr()}
+                className="btn"
+                onClick={() => setVersion((v) => v + 1)}
               >
-                {qrLoading ? 'Generating QR…' : 'Show pairing QR code'}
+                Refresh status
               </button>
               {st?.connected && (
                 <button type="button" className="btn btn-ghost" onClick={() => void handleDisconnect()}>
@@ -480,14 +548,16 @@ export function WhatsAppPage() {
               )}
             </div>
 
-            {qrData && (
+            {qrData && !st?.connected && (
               <div className="crm-qr-box">
                 {qrData.startsWith('data:image') ? (
                   <img src={qrData} alt="Scan with WhatsApp Linked Devices" width={220} height={220} />
                 ) : (
                   <code>{qrData}</code>
                 )}
-                <small className="muted">Open WhatsApp on your phone → Linked Devices → Link a Device</small>
+                <small className="muted">
+                  Open WhatsApp on your phone → Linked Devices → Link a Device (auto-detects connection)
+                </small>
               </div>
             )}
 
@@ -502,7 +572,7 @@ export function WhatsAppPage() {
                   />
                   <button
                     type="button"
-                    className="btn"
+                    className="btn btn-primary"
                     disabled={testing}
                     onClick={() => void handleSendTest()}
                   >
@@ -510,6 +580,11 @@ export function WhatsAppPage() {
                   </button>
                 </div>
               </Field>
+              {testDeliveredTo && (
+                <small style={{ color: 'var(--success-ink, #15803d)', fontWeight: 600, display: 'block', marginTop: 6 }}>
+                  ✓ Test WhatsApp message delivered to {testDeliveredTo}.
+                </small>
+              )}
             </div>
           </section>
 

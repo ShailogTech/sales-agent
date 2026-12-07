@@ -16,9 +16,9 @@ const NAV_ITEMS: FloatingPillNavItem[] = [
     label: 'Features',
     href: '/#features',
     dropdown: [
-      { label: 'Lead automation', href: '/#lead-automation' },
-      { label: 'Sales automation', href: '/#sales-automation' },
-      { label: 'Process automation', href: '/#process-automation' },
+      { label: 'Find Customers', href: '/#lead-automation' },
+      { label: 'Reach Out', href: '/#sales-automation' },
+      { label: 'Replies & Rules', href: '/#process-automation' },
     ],
   },
   { label: 'How it works', href: '/how-it-works' },
@@ -101,6 +101,56 @@ export function MarketingLayout({
     };
   }, []);
 
+  // Live scroll-spy on the home page: highlight AI / Features / Customers / Contact as the user scrolls
+  useEffect(() => {
+    if (typeof window === 'undefined' || window.location.pathname !== '/') return undefined;
+
+    const SECTIONS: Array<{ id: string; label: string }> = [
+      { id: 'contact', label: 'Contact' },
+      { id: 'customers', label: 'Customers' },
+      { id: 'features', label: 'Features' },
+      { id: 'ai-agents', label: 'AI' },
+    ];
+
+    let rafId = 0;
+    const updateFromScroll = () => {
+      rafId = 0;
+      const atBottom =
+        window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 40;
+      if (atBottom && document.getElementById('contact')) {
+        setActiveNav('Contact');
+        return;
+      }
+
+      const triggerY = 160;
+      for (const sec of SECTIONS) {
+        const el = document.getElementById(sec.id);
+        if (!el) continue;
+        const rect = el.getBoundingClientRect();
+        if (rect.top <= triggerY && rect.bottom > 80) {
+          setActiveNav(sec.label);
+          return;
+        }
+      }
+
+      if (window.scrollY < 240) {
+        setActiveNav('AI');
+      }
+    };
+
+    const onScroll = () => {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(updateFromScroll);
+    };
+
+    updateFromScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      window.removeEventListener('scroll', onScroll);
+    };
+  }, []);
+
   const signIn = onEnterDashboard ? (
     <button type="button" className="lp-cta lp-cta-solid" onClick={onEnterDashboard}>
       Sign in →
@@ -151,9 +201,9 @@ export function MarketingLayout({
         {menuOpen && (
           <nav id="lp-mobile-links" className="lp-mobile-links" aria-label="Mobile">
             <a href="/#ai-agents" onClick={() => setMenuOpen(false)}>AI · Agents</a>
-            <a href="/#lead-automation" onClick={() => setMenuOpen(false)}>Features · Lead automation</a>
-            <a href="/#sales-automation" onClick={() => setMenuOpen(false)}>Features · Sales automation</a>
-            <a href="/#process-automation" onClick={() => setMenuOpen(false)}>Features · Process automation</a>
+            <a href="/#lead-automation" onClick={() => setMenuOpen(false)}>Features · Find Customers</a>
+            <a href="/#sales-automation" onClick={() => setMenuOpen(false)}>Features · Reach Out</a>
+            <a href="/#process-automation" onClick={() => setMenuOpen(false)}>Features · Replies &amp; Rules</a>
             <a href="/how-it-works" onClick={() => setMenuOpen(false)}>How it works</a>
             <a href="/pricing" onClick={() => setMenuOpen(false)}>Pricing</a>
             <a href="/#use-cases" onClick={() => setMenuOpen(false)}>Customers · Use cases</a>
@@ -196,7 +246,7 @@ export function MarketingLayout({
             <strong className="lp-footer-heading">Platform</strong>
             <ul className="lp-footer-details">
               <li>AI Agents · Search, Profile, Copywrite &amp; Responder</li>
-              <li>Lead, Sales &amp; Process Automation</li>
+              <li>Find Customers, Reach Out &amp; Replies &amp; Rules</li>
               <li>Inbox Warmup &amp; Daily 8 PM IST Reports</li>
               <li><a href="/pricing">View Plans &amp; Pricing →</a></li>
             </ul>

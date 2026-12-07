@@ -13,11 +13,12 @@ import {
   FAQ,
   REFUND_WINDOW_DAYS,
   STACK,
+  STACK_TOTAL_INR,
   STACK_TOTAL_USD,
   TIERS,
   detectCurrency,
   formatMoney,
-  formatUsd,
+  setSavedCurrency,
   signupHref,
 } from '../marketing/pricing';
 import type { Currency, Interval, Tier } from '../marketing/pricing';
@@ -78,22 +79,6 @@ function PlanPicker({ tiers, currency, interval }: { tiers: Tier[]; currency: Cu
 
   return (
     <div className="mk-picker">
-      <h2>Choose your plan</h2>
-      <p className="lp-section-sub">Pick a plan below, turn the wheel, or scroll the cards — one plan at a time.</p>
-      <div className="mk-toggles">
-        <div className="mk-toggle mk-plan-tabs" role="group" aria-label="Choose your plan">
-          {tiers.map((t, i) => (
-            <button
-              key={t.id}
-              type="button"
-              aria-pressed={idx === i}
-              onClick={() => pickFromCarousel(i)}
-            >
-              {t.name}
-            </button>
-          ))}
-        </div>
-      </div>
       <div className="mk-picker-grid">
         <div className="mk-picker-wheel">
           <OptionWheel
@@ -116,16 +101,16 @@ function PlanPicker({ tiers, currency, interval }: { tiers: Tier[]; currency: Cu
             index={idx}
             onChange={pickFromCarousel}
             loop={false}
-            cardWidth={300}
-            cardHeight={400}
+            cardWidth={390}
+            cardHeight={520}
             depth={110}
-            spread={110}
-            tilt={22}
+            spread={130}
+            tilt={18}
             tiltDirection="right"
             perspective={1200}
             visibleCards={3}
-            falloff={0.16}
-            blur={3}
+            falloff={0.14}
+            blur={2}
             tint="#14100c"
             duration={550}
             showControls
@@ -224,22 +209,42 @@ export function PricingPage() {
           sends from your own mailbox.
         </p>
 
-        <div className="mk-toggles">
-          <div className="mk-toggle" role="group" aria-label="Billing period">
-            <button type="button" aria-pressed={interval === 'month'} onClick={() => setInterval_('month')}>
-              Monthly
-            </button>
-            <button type="button" aria-pressed={interval === 'year'} onClick={() => setInterval_('year')}>
-              Yearly <em>2 months free</em>
-            </button>
-          </div>
-          <div className="mk-toggle" role="group" aria-label="Currency">
-            <button type="button" aria-pressed={currency === 'INR'} onClick={() => setCurrency('INR')}>
-              INR ₹
-            </button>
-            <button type="button" aria-pressed={currency === 'USD'} onClick={() => setCurrency('USD')}>
-              USD $
-            </button>
+        <div className="mk-picker-head">
+          <h2>Choose your plan</h2>
+          <p className="lp-section-sub">
+            Pick a plan below, turn the wheel, or scroll the cards — one plan at a time.
+          </p>
+          <div className="mk-toggles">
+            <div className="mk-toggle" role="group" aria-label="Billing period">
+              <button type="button" aria-pressed={interval === 'month'} onClick={() => setInterval_('month')}>
+                Monthly
+              </button>
+              <button type="button" aria-pressed={interval === 'year'} onClick={() => setInterval_('year')}>
+                Yearly <em>2 months free</em>
+              </button>
+            </div>
+            <div className="mk-toggle" role="group" aria-label="Currency">
+              <button
+                type="button"
+                aria-pressed={currency === 'INR'}
+                onClick={() => {
+                  setCurrency('INR');
+                  setSavedCurrency('INR');
+                }}
+              >
+                INR ₹
+              </button>
+              <button
+                type="button"
+                aria-pressed={currency === 'USD'}
+                onClick={() => {
+                  setCurrency('USD');
+                  setSavedCurrency('USD');
+                }}
+              >
+                USD $
+              </button>
+            </div>
           </div>
         </div>
 
@@ -273,18 +278,25 @@ export function PricingPage() {
               <tr key={s.tool}>
                 <td>{s.tool}</td>
                 <td>{s.job}</td>
-                <td>{formatUsd(s.usd)}</td>
+                <td>{formatMoney(currency === 'INR' ? s.inr : s.usd, currency)}</td>
               </tr>
             ))}
             <tr className="mk-table-total">
               <td>Together</td>
               <td>4 logins, copy-paste between them</td>
-              <td>≈ {formatUsd(STACK_TOTAL_USD)}</td>
+              <td>≈ {formatMoney(currency === 'INR' ? STACK_TOTAL_INR : STACK_TOTAL_USD, currency)}</td>
             </tr>
             <tr className="mk-table-us">
               <td>WarmPulse Business</td>
-              <td>warmup, find, audit, enrich, draft, approve & send</td>
-              <td>{formatUsd(99)}</td>
+              <td>warmup, find, audit, enrich, draft, approve &amp; send</td>
+              <td>
+                {formatMoney(
+                  currency === 'INR'
+                    ? (tiers.find((t) => t.id === 'business')?.inr ?? 7999)
+                    : (tiers.find((t) => t.id === 'business')?.usd ?? 99),
+                  currency,
+                )}
+              </td>
             </tr>
           </tbody>
         </table>

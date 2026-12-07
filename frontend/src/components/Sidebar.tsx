@@ -1,12 +1,10 @@
 import { useEffect, useState } from 'react';
 import {
-  IconArrowLeft,
   IconBell,
   IconBolt,
   IconBranch,
   IconBuilding,
   IconChat,
-  IconChatbot,
   IconCheck,
   IconFlame,
   IconHome,
@@ -36,9 +34,9 @@ interface NavEntry {
 }
 
 const MODULE_LABELS: Record<ModuleKey, string> = {
-  leads: 'Leads Automation',
-  sales: 'Sales Automation',
-  process: 'Process Automation',
+  leads: 'Find Customers',
+  sales: 'Reach Out',
+  process: 'Replies & Rules',
 };
 
 const MODULE_NAV: Record<ModuleKey, NavEntry[]> = {
@@ -54,7 +52,7 @@ const MODULE_NAV: Record<ModuleKey, NavEntry[]> = {
     { key: 'followups', label: 'Follow-ups', icon: IconBranch },
     { key: 'tasks', label: 'Tasks', icon: IconCheck },
     { key: 'whatsapp', label: 'WhatsApp', icon: IconSend },
-    { key: 'calls', label: 'Calls', icon: IconPhone, tag: 'Soon' },
+    { key: 'calls', label: 'Calls', icon: IconPhone },
     { key: 'integrations', label: 'LinkedIn & Apps', icon: IconPlug },
   ],
   process: [
@@ -106,21 +104,6 @@ export function Sidebar({
 
   return (
     <aside className={`sidebar${open ? ' open' : ''}`} aria-label="Main navigation">
-      {onBackToHome && (
-        <button
-          type="button"
-          className="sidebar-back-home"
-          onClick={() => {
-            onClose();
-            onBackToHome();
-          }}
-          aria-label="Back to home"
-          title="Back to home page"
-        >
-          <IconArrowLeft size={15} />
-          <span>Back to home</span>
-        </button>
-      )}
       <button
         className="sidebar-brand"
         onClick={() => {
@@ -164,47 +147,43 @@ export function Sidebar({
       </nav>
 
       <div className="sidebar-foot">
-        <button
-          className={`nav-item side-chatbot${page === 'assistant' ? ' active' : ''}`}
-          onClick={() => {
-            navigate('assistant');
-            onClose();
-          }}
-          aria-current={page === 'assistant' ? 'page' : undefined}
-        >
-          <span className="side-chatbot-logo" aria-hidden>
-            <IconChatbot size={17} />
-          </span>
-          <span>Assistant</span>
-        </button>
-        {canManage && (
-          <button
-            className={`nav-item${page === 'settings' ? ' active' : ''}`}
-            onClick={() => {
-              navigate('settings');
-              onClose();
-            }}
-            aria-current={page === 'settings' ? 'page' : undefined}
-          >
-            <IconSettings size={18} />
-            <span>Settings</span>
-          </button>
-        )}
-        <div className="sidebar-user">
-          <span className="avatar" aria-hidden>
-            {(user?.name ?? '··').slice(0, 2).toUpperCase()}
-          </span>
-          <div>
-            <strong>{user?.name ?? 'Signed in'}</strong>
-            <small>{user ? user.role.charAt(0).toUpperCase() + user.role.slice(1) : ''}</small>
-          </div>
+        <div className="sidebar-foot-tools">
+          {canManage && (
+            <button
+              className={`nav-item${page === 'settings' ? ' active' : ''}`}
+              onClick={() => {
+                navigate('settings');
+                onClose();
+              }}
+              aria-current={page === 'settings' ? 'page' : undefined}
+            >
+              <IconSettings size={17} />
+              <span>Settings</span>
+            </button>
+          )}
+          {/* every role can change how dates and numbers read — Members never see Settings */}
+          <FormatButton />
         </div>
-        {/* every role can change how dates and numbers read — Members never see Settings */}
-        <FormatButton />
-        <button className="nav-item side-logout" onClick={onSignOut} aria-label="Sign out" title="Sign out">
-          <IconLogout size={18} />
-          <span>Sign out</span>
-        </button>
+        <div className="sidebar-user-card">
+          <div className="sidebar-user">
+            <span className="avatar" aria-hidden>
+              {(user?.name ?? '··').slice(0, 2).toUpperCase()}
+            </span>
+            <div className="sidebar-user-meta">
+              <strong>{user?.name ?? 'Signed in'}</strong>
+              <small>{user ? user.role.charAt(0).toUpperCase() + user.role.slice(1) : ''}</small>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="sidebar-logout-icon"
+            onClick={onSignOut}
+            aria-label="Sign out"
+            title="Sign out"
+          >
+            <IconLogout size={16} />
+          </button>
+        </div>
       </div>
     </aside>
   );
