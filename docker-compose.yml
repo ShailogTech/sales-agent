@@ -149,9 +149,6 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-    networks:
-      - default
-      - openwa-network
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health/', timeout=5)"]
       interval: 30s
@@ -183,9 +180,6 @@ services:
         condition: service_healthy
       django:
         condition: service_healthy
-    networks:
-      - default
-      - openwa-network
 
   # --- Agent frontend SPA (prerendered build served by nginx) -----------------
   frontend:
@@ -269,12 +263,6 @@ services:
       API_KEY: ${OPENWA_API_KEY:-warmpulse-openwa-internal}
     volumes:
       - warmpulse_openwa_data:/app/data
-    networks:
-      - openwa-network
-
-networks:
-  openwa-network:
-    name: openwa-network
 
 volumes:
   warmpulse_pg_data:
