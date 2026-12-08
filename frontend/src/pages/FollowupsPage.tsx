@@ -17,12 +17,11 @@ import { fmtDateTime, fmtNumber } from '../lib/format';
 import { useAsync } from '../lib/hooks';
 import type { Sequence, SequenceChannel, SequenceStep } from '../lib/types';
 
-const CHANNEL_LABELS: Record<SequenceChannel, string> = {
-  email: 'Email (threaded)',
-  whatsapp: 'WhatsApp',
-  linkedin_task: 'LinkedIn task',
-  call_task: 'Call task',
-};
+const ALLOWED_SEQUENCE_CHANNELS: { key: SequenceChannel; label: string }[] = [
+  { key: 'email', label: 'Email reply thread' },
+  { key: 'whatsapp', label: 'WhatsApp message' },
+  { key: 'linkedin_task', label: 'LinkedIn invite reminder' },
+];
 
 const EMPTY_STEP: SequenceStep = {
   order: 1,
@@ -178,8 +177,8 @@ export function FollowupsPage() {
   return (
     <div className="page">
       <PageHeader
-        title="Follow-ups & Sequences"
-        subtitle="Multi-channel follow-up cadences across threaded Email, OpenWA WhatsApp, LinkedIn, and Calls. Replies, bounces, or unsubscribes stop sequences automatically."
+        title="Follow-ups"
+        subtitle="Automatic follow-up steps across Email, WhatsApp, and LinkedIn. As soon as a prospect replies or unsubscribes, follow-ups stop automatically."
         actions={
           <div className="crm-header-controls">
             {settings.data && (
@@ -310,9 +309,9 @@ export function FollowupsPage() {
                               updateStep(idx, { channel: e.target.value as SequenceChannel })
                             }
                           >
-                            {(Object.keys(CHANNEL_LABELS) as SequenceChannel[]).map((ch) => (
-                              <option key={ch} value={ch}>
-                                {CHANNEL_LABELS[ch]}
+                            {ALLOWED_SEQUENCE_CHANNELS.map((ch) => (
+                              <option key={ch.key} value={ch.key}>
+                                {ch.label}
                               </option>
                             ))}
                           </select>

@@ -25,7 +25,6 @@ export type PageKey =
   | 'followups'
   | 'tasks'
   | 'whatsapp'
-  | 'calls'
   | 'integrations'
   | 'conversations'
   | 'replies'
@@ -44,7 +43,6 @@ export type LeadsTab = 'all' | 'board' | 'reports';
 export type SettingsSection =
   | 'followups'
   | 'whatsapp'
-  | 'calls'
   | 'business'
   | 'targeting'
   | 'email'
@@ -500,12 +498,7 @@ export type IntegrationProvider =
   | 'zoho_crm'
   | 'hubspot'
   | 'pipedrive'
-  | 'google_sheets'
-  | 'asterisk_freepbx'
-  | 'exotel'
-  | 'vobiz'
-  | 'telnyx'
-  | 'plivo';
+  | 'google_sheets';
 
 export interface IntegrationConnection {
   id: number;
@@ -531,34 +524,7 @@ export type TriggerEvent =
   | 'whatsapp.received'
   | 'deal.stage_changed'
   | 'meeting.booked'
-  | 'task.completed'
-  | 'call.completed';
-
-
-export interface CallLog {
-  id: number;
-  leadId: number | null;
-  company: string;
-  provider: string;
-  providerLabel: string;
-  direction: 'outbound' | 'inbound';
-  toNumber: string;
-  fromNumber: string;
-  extension: string;
-  status: string;
-  disposition: string;
-  durationSec: number;
-  aiVoiceEngine: string;
-  recordingNoticePlayed: boolean;
-  recordingConsent: boolean;
-  transcript: string;
-  notes: string;
-  externalCallId: string;
-  error: string;
-  startedAt: string | null;
-  endedAt: string | null;
-  createdAt: string;
-}
+  | 'task.completed';
 
 export interface TriggerAction {
   type:

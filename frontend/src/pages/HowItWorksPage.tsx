@@ -69,9 +69,9 @@ const STEPS = [
 
 const INCLUDED_NOW = [
   'Unified reply inbox & threaded webmail inside the app',
-  'Multi-channel follow-up sequences (Email, WhatsApp, LinkedIn & Calls)',
-  'Built-in OpenWA WhatsApp gateway & LinkedIn Lead Sync API',
-  'Asterisk 22 + FreePBX 17, Exotel, Vobiz, Telnyx & Plivo calling + Twenty CRM sync',
+  'Multi-channel follow-up sequences (Email, WhatsApp & LinkedIn)',
+  'Built-in WhatsApp messaging & LinkedIn Lead Sync',
+  'Twenty CRM, HubSpot, Zoho, Slack & Google Sheets sync',
 ];
 
 export function HowItWorksPage() {

@@ -5,7 +5,7 @@ from rest_framework import serializers
 
 from .ai import llm_ready_for
 from .lead_gate import lead_fetch_message, missing_lead_data
-from .models import (AutomationLog, AutomationRule, CallLog, Enrollment, IntegrationConnection,
+from .models import (AutomationLog, AutomationRule, Enrollment, IntegrationConnection,
                      OutreachTask, Sequence, SequenceStep, WhatsAppMessage, WhatsAppTemplate,
                      WorkspaceNotification, AgentConfig, AppSettings, ChatMessage, EmailDraft,
                      EmailTemplate, Lead, Mailbox, PipelineRun, Potential, Reply, SearchProfile)
@@ -805,27 +805,3 @@ class WorkspaceNotificationSerializer(serializers.ModelSerializer):
         model = WorkspaceNotification
         fields = ['id', 'kind', 'title', 'body', 'linkPage', 'linkSub', 'leadId', 'isRead', 'createdAt']
 
-
-class CallLogSerializer(serializers.ModelSerializer):
-    leadId = serializers.IntegerField(source='lead_id', read_only=True)
-    company = serializers.CharField(source='lead.company', read_only=True, default='')
-    providerLabel = serializers.CharField(source='get_provider_display', read_only=True)
-    toNumber = serializers.CharField(source='to_number')
-    fromNumber = serializers.CharField(source='from_number', required=False, allow_blank=True)
-    durationSec = serializers.IntegerField(source='duration_sec', required=False)
-    aiVoiceEngine = serializers.CharField(source='ai_voice_engine', required=False, allow_blank=True)
-    recordingNoticePlayed = serializers.BooleanField(source='recording_notice_played', required=False)
-    recordingConsent = serializers.BooleanField(source='recording_consent', required=False)
-    externalCallId = serializers.CharField(source='external_call_id', read_only=True)
-    startedAt = serializers.DateTimeField(source='started_at', read_only=True)
-    endedAt = serializers.DateTimeField(source='ended_at', read_only=True)
-    createdAt = serializers.DateTimeField(source='created_at', read_only=True)
-
-    class Meta:
-        model = CallLog
-        fields = [
-            'id', 'leadId', 'company', 'provider', 'providerLabel', 'direction',
-            'toNumber', 'fromNumber', 'extension', 'status', 'disposition',
-            'durationSec', 'aiVoiceEngine', 'recordingNoticePlayed', 'recordingConsent',
-            'transcript', 'notes', 'externalCallId', 'error', 'startedAt', 'endedAt', 'createdAt',
-        ]

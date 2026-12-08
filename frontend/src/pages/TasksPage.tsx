@@ -135,7 +135,6 @@ export function TasksPage({ embedded = false }: { embedded?: boolean } = {}) {
             <option value="">All channels</option>
             <option value="linkedin">LinkedIn</option>
             <option value="whatsapp">WhatsApp</option>
-            <option value="call">Phone call</option>
             <option value="note">General task</option>
           </select>
           <button
@@ -175,9 +174,8 @@ export function TasksPage({ embedded = false }: { embedded?: boolean } = {}) {
                 onChange={(e) => setNewChannel(e.target.value as TaskChannel)}
               >
                 <option value="linkedin">LinkedIn note</option>
-                <option value="whatsapp">WhatsApp link</option>
-                <option value="call">Phone call</option>
-                <option value="note">General task</option>
+                <option value="whatsapp">WhatsApp message</option>
+                <option value="note">General reminder</option>
               </select>
             </Field>
             <Field label="Priority & due date">
@@ -198,10 +196,10 @@ export function TasksPage({ embedded = false }: { embedded?: boolean } = {}) {
               </div>
             </Field>
           </div>
-          <Field label="Prepared message / call script">
+          <Field label="Message or notes">
             <textarea
               rows={3}
-              placeholder="Write the message to copy or talking points…"
+              placeholder="Write the message to copy or reminder notes…"
               value={newMessage}
               onChange={(e) => setNewMessage(e.target.value)}
             />

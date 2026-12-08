@@ -87,18 +87,6 @@ RULE_TEMPLATES = [
              'message': 'Hi {{company}} team, just sent over a short note via email—let me know if sharing here is easier. Reply STOP anytime.'},
         ],
     },
-    {
-        'key': 'call-completed-twenty-crm',
-        'name': 'Call completed → Push to Twenty CRM & notify team',
-        'description': 'Syncs completed Asterisk/FreePBX or carrier calls to connected CRMs and triggers downstream webhooks.',
-        'event': AutomationRule.Events.CALL_COMPLETED,
-        'conditions': {},
-        'actions': [
-            {'type': 'push_crm'},
-            {'type': 'send_webhook'},
-            {'type': 'notify', 'title': 'Call logged with {{company}}'},
-        ],
-    },
 ]
 
 

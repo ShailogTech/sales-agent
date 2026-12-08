@@ -178,8 +178,8 @@ export function ComparePage({ which }: { which: 'apollo' | 'leadsgorilla' }) {
 
         <p className="mk-fine mk-gap-top">
           Honest note: WarmPulse keeps you in control before sending. Mailbox warmup, a unified reply inbox,
-          multi-channel follow-up sequences, OpenWA WhatsApp, LinkedIn Lead Sync, Asterisk/FreePBX calling, and
-          Twenty CRM sync are all built in. See <a href="/pricing">pricing</a>.
+          multi-channel follow-up sequences, WhatsApp, LinkedIn Lead Sync, and Twenty CRM sync are all built in. See{' '}
+          <a href="/pricing">pricing</a>.
         </p>
       </section>
 

@@ -26,7 +26,7 @@ const EVENTS: { value: TriggerEvent; label: string }[] = [
 ];
 
 const ACTION_OPTIONS: { value: TriggerAction['type']; label: string }[] = [
-  { value: 'create_task', label: 'Create follow-up task (LinkedIn / Call / WA)' },
+  { value: 'create_task', label: 'Create a follow-up task (LinkedIn / WhatsApp)' },
   { value: 'queue_whatsapp_draft', label: 'Queue WhatsApp draft (for approval)' },
   { value: 'change_deal_stage', label: 'Move deal stage on board' },
   { value: 'enroll_sequence', label: 'Enroll lead in default sequence' },
@@ -241,8 +241,7 @@ export function TriggersPage() {
                       }
                     >
                       <option value="linkedin">LinkedIn outreach</option>
-                      <option value="call">Phone call</option>
-                      <option value="whatsapp">WhatsApp link</option>
+                      <option value="whatsapp">WhatsApp message</option>
                       <option value="note">General reminder</option>
                     </select>
                   </Field>

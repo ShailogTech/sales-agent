@@ -19,7 +19,6 @@ const PAGES: PageKey[] = [
   'followups',
   'tasks',
   'whatsapp',
-  'calls',
   'integrations',
   'conversations',
   'replies',
@@ -29,7 +28,7 @@ const PAGES: PageKey[] = [
   'settings',
 ];
 
-const SALES_PAGES = new Set<PageKey>(['followups', 'tasks', 'whatsapp', 'calls', 'integrations']);
+const SALES_PAGES = new Set<PageKey>(['followups', 'tasks', 'whatsapp', 'integrations']);
 const PROCESS_PAGES = new Set<PageKey>(['conversations', 'replies', 'triggers', 'notifications']);
 
 let lastActiveModule: ModuleKey = 'leads';

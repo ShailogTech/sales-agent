@@ -14,12 +14,12 @@ from rest_framework.decorators import api_view, authentication_classes, permissi
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
-from . import automation, calling, integrations, whatsapp
-from .models import (AutomationLog, AutomationRule, CallLog, EmailDraft, IntegrationConnection,
+from . import automation, integrations, whatsapp
+from .models import (AutomationLog, AutomationRule, EmailDraft, IntegrationConnection,
                      Lead, OutreachTask, Potential, Reply, WhatsAppMessage, Workspace,
                      WorkspaceNotification)
 from .permissions import IsWorkspaceAdmin, IsWorkspaceAdminOrReadOnly
-from .serializers import (AutomationLogSerializer, AutomationRuleSerializer, CallLogSerializer,
+from .serializers import (AutomationLogSerializer, AutomationRuleSerializer,
                           IntegrationConnectionSerializer, OutreachTaskSerializer,
                           WorkspaceNotificationSerializer)
 from .tenancy import workspace_context
@@ -327,7 +327,7 @@ CALENDAR_PROVIDERS = {
 
 WEBHOOK_TOKEN_PROVIDERS = CALENDAR_PROVIDERS | {
     IntegrationConnection.Providers.LINKEDIN,
-} | calling.CALLING_PROVIDERS
+}
 
 
 @api_view(['GET', 'POST'])
@@ -389,10 +389,6 @@ def integration_test(request, conn_id):
             if res['errors']:
                 return Response({'ok': False, 'detail': '; '.join(res['errors'])}, status=502)
             return Response({'ok': True, 'detail': f'Pushed "{sample.company}" to {conn.get_provider_display()}.'})
-        if conn.provider in calling.CALLING_PROVIDERS:
-            tok = integrations.ensure_webhook_token(conn)
-            detail = calling.test_calling_connection(conn)
-            return Response({'ok': True, 'detail': detail, 'webhookPath': f'/api/webhooks/calls/{tok}/'})
         if conn.provider == IntegrationConnection.Providers.LINKEDIN:
             tok = integrations.ensure_webhook_token(conn)
             return Response({'ok': True, 'detail': 'LinkedIn Lead Sync webhook ready (<3s).', 'webhookPath': f'/api/webhooks/linkedin/{tok}/'})
@@ -400,7 +396,7 @@ def integration_test(request, conn_id):
             tok = integrations.ensure_webhook_token(conn)
             return Response({'ok': True, 'detail': 'Calendar webhook active.', 'webhookPath': f'/api/webhooks/calendar/{tok}/'})
         return Response({'ok': True, 'detail': 'Configuration saved.'})
-    except (integrations.IntegrationError, calling.CallError) as exc:
+    except integrations.IntegrationError as exc:
         return Response({'ok': False, 'detail': str(exc)}, status=400)
 
 
@@ -523,113 +519,6 @@ def openwa_inbound_webhook(request):
     with workspace_context(ws):
         msg = whatsapp.record_inbound_whatsapp(raw_from, text, sender_name=sender_name)
     return Response({'ok': True, 'messageId': msg.pk if msg else None})
-
-
-# ------------------------------------------------------------------
-# 6. Calling (Merged Asterisk 22 + FreePBX 17, SIP, AI Voice, Deepgram)
-# ------------------------------------------------------------------
-
-@api_view(['GET'])
-def calls_list(request):
-    qs = CallLog.objects.select_related('lead').all()[:120]
-    return Response(CallLogSerializer(qs, many=True).data)
-
-
-@api_view(['POST'])
-@permission_classes([IsWorkspaceAdmin])
-def call_originate(request):
-    lead = None
-    lead_id = request.data.get('leadId')
-    if lead_id:
-        lead = Lead.objects.filter(pk=lead_id).first()
-    to_number = (request.data.get('toNumber') or (lead.contact_phone if lead else '') or '').strip()
-    provider = (request.data.get('provider') or CallLog.Providers.ASTERISK_FREEPBX).strip()
-    extension = str(request.data.get('extension') or '').strip()
-    from_number = str(request.data.get('fromNumber') or '').strip()
-    ai_voice_engine = str(request.data.get('aiVoiceEngine') or '').strip()
-    recording_notice = request.data.get('recordingNoticePlayed', True)
-    notes = str(request.data.get('notes') or '').strip()
-
-    try:
-        call_log = calling.originate_call(
-            to_number=to_number,
-            lead=lead,
-            provider=provider,
-            extension=extension,
-            from_number=from_number,
-            ai_voice_engine=ai_voice_engine,
-            recording_notice_played=bool(recording_notice),
-            notes=notes,
-        )
-    except calling.CallComplianceError as exc:
-        return Response({'detail': str(exc), 'code': 'compliance_blocked'}, status=400)
-    except calling.CallError as exc:
-        return Response({'detail': str(exc)}, status=502)
-
-    return Response(CallLogSerializer(call_log).data, status=201)
-
-
-@api_view(['POST'])
-@permission_classes([IsWorkspaceAdmin])
-def call_dispose(request, call_id):
-    call_log = CallLog.objects.select_related('lead').filter(pk=call_id).first()
-    if call_log is None:
-        return Response({'detail': 'Call log not found.'}, status=404)
-    calling.complete_call(
-        call_log,
-        disposition=request.data.get('disposition') or '',
-        duration_sec=request.data.get('durationSec') or 0,
-        notes=request.data.get('notes') or '',
-        transcript=request.data.get('transcript') or '',
-        recording_consent=bool(request.data.get('recordingConsent', False)),
-    )
-    return Response(CallLogSerializer(call_log).data)
-
-
-@api_view(['POST'])
-@authentication_classes([])
-@permission_classes([AllowAny])
-def call_inbound_webhook(request, token):
-    """Receive Deepgram transcripts, Pipecat/LiveKit call summaries, or Asterisk ARI events."""
-    if not token or len(token) < 12:
-        return Response({'detail': 'Invalid webhook token.'}, status=403)
-    conn = IntegrationConnection.all_tenants.select_related('workspace').filter(
-        webhook_token=token, enabled=True,
-    ).first()
-    if conn is None or not conn.workspace.is_active:
-        return Response({'detail': 'Webhook inactive or not found.'}, status=404)
-
-    body = request.data if isinstance(request.data, dict) else {}
-    with workspace_context(conn.workspace):
-        call_id = body.get('callId')
-        ext_id = str(body.get('externalCallId') or body.get('channelId') or '').strip()
-        call_log = None
-        if call_id:
-            call_log = CallLog.objects.select_related('lead').filter(pk=call_id).first()
-        elif ext_id:
-            call_log = CallLog.objects.select_related('lead').filter(external_call_id=ext_id).first()
-
-        if call_log is None:
-            to_num = str(body.get('toNumber') or body.get('to') or body.get('phone') or '').strip()
-            lead = Lead.objects.filter(contact_phone=to_num).first() if to_num else None
-            call_log = CallLog.objects.create(
-                lead=lead,
-                provider=conn.provider if conn.provider in dict(CallLog.Providers.choices) else CallLog.Providers.ASTERISK_FREEPBX,
-                direction=CallLog.Directions.INBOUND if body.get('direction') == 'inbound' else CallLog.Directions.OUTBOUND,
-                to_number=(to_num or 'Unknown')[:40],
-                external_call_id=ext_id[:160],
-                started_at=timezone.now(),
-            )
-
-        calling.complete_call(
-            call_log,
-            disposition=str(body.get('disposition') or 'Completed'),
-            duration_sec=int(body.get('durationSec') or body.get('duration') or 0),
-            notes=str(body.get('notes') or body.get('summary') or ''),
-            transcript=str(body.get('transcript') or ''),
-            recording_consent=bool(body.get('recordingConsent', False)),
-        )
-    return Response({'ok': True, 'callId': call_log.pk})
 
 
 @api_view(['POST'])

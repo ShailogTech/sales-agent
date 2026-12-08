@@ -7,7 +7,6 @@ import { EmptyState, LoadError, Skeleton, StaleNotice } from '../components/feed
 import { IconBuilding } from '../components/icons';
 import { Chip, PageHeader } from '../components/ui';
 import {
-  getCalls,
   getDrafts,
   getIntegrations,
   getLeads,
@@ -29,7 +28,6 @@ export function HomePage() {
   const drafts = useAsync(getDrafts, [status.cycleVersion], { keepStale: true });
   const replies = useAsync(getReplies, [status.cycleVersion], { keepStale: true });
   const tasks = useAsync(() => getTasks('open'), [status.cycleVersion], { keepStale: true });
-  const calls = useAsync(getCalls, [status.cycleVersion], { keepStale: true });
   const waMsgs = useAsync(() => getWhatsAppMessages(), [status.cycleVersion], { keepStale: true });
   const runs = useAsync(getPipelineRuns, [status.cycleVersion], { keepStale: true });
   const integrations = useAsync(getIntegrations, [status.cycleVersion], { keepStale: true });
@@ -39,7 +37,6 @@ export function HomePage() {
   const draftList = drafts.data ?? [];
   const replyList = replies.data ?? [];
   const openTasks = tasks.data ?? [];
-  const callList = calls.data ?? [];
   const waList = waMsgs.data ?? [];
   const runList = runs.data ?? [];
   const connList = integrations.data ?? [];
@@ -63,16 +60,14 @@ export function HomePage() {
   const channelStats = useMemo(() => {
     const emailCount = draftList.length + replyList.length;
     const waCount = waList.length;
-    const callCount = callList.length;
     const liCount = openTasks.filter((t) => t.channel === 'linkedin').length + leadList.filter((l) => !!l.linkedinUrl).length;
-    const total = Math.max(1, emailCount + waCount + callCount + liCount);
+    const total = Math.max(1, emailCount + waCount + liCount);
     return [
       { key: 'email', label: 'Email Outreach & Replies', count: emailCount, pct: Math.round((emailCount / total) * 100), page: 'approvals' as const },
-      { key: 'linkedin', label: 'LinkedIn Contacts & Tasks', count: liCount, pct: Math.round((liCount / total) * 100), page: 'integrations' as const },
-      { key: 'whatsapp', label: 'WhatsApp (OpenWA)', count: waCount, pct: Math.round((waCount / total) * 100), page: 'whatsapp' as const },
-      { key: 'calls', label: 'Voice Calls (Asterisk + FreePBX)', count: callCount, pct: Math.round((callCount / total) * 100), page: 'calls' as const },
+      { key: 'linkedin', label: 'LinkedIn Outreach & Leads', count: liCount, pct: Math.round((liCount / total) * 100), page: 'integrations' as const },
+      { key: 'whatsapp', label: 'WhatsApp Messages', count: waCount, pct: Math.round((waCount / total) * 100), page: 'whatsapp' as const },
     ];
-  }, [draftList.length, replyList.length, waList.length, callList.length, openTasks, leadList]);
+  }, [draftList.length, replyList.length, waList.length, openTasks, leadList]);
 
   const { pipeline } = useWorkspaceStatus();
   const summary = useAutopilotSummary();
@@ -101,8 +96,8 @@ export function HomePage() {
                 Finish setup →
               </button>
             )}
-            <button type="button" className="btn btn-sm" onClick={() => navigate('calls')}>
-              Dialer
+            <button type="button" className="btn btn-sm" onClick={() => navigate('integrations')}>
+              LinkedIn &amp; Apps
             </button>
             <button type="button" className="btn btn-sm" onClick={() => navigate('whatsapp')}>
               WhatsApp
@@ -149,16 +144,16 @@ export function HomePage() {
 
         <button type="button" className="dash-kpi-card" onClick={() => navigate('tasks')}>
           <div className="dash-kpi-top">
-            <span className="dash-kpi-label">Calls, WhatsApp &amp; Tasks</span>
+            <span className="dash-kpi-label">WhatsApp, LinkedIn &amp; Tasks</span>
             <Chip tone={summary.tone === 'success' ? 'success' : 'neutral'}>
               {summary.label}
             </Chip>
           </div>
           <div className="dash-kpi-val">
-            {fmtNumber(openTasks.length + callList.length + waList.length)}
+            {fmtNumber(openTasks.length + waList.length)}
           </div>
           <span className="dash-kpi-foot">
-            {fmtNumber(openTasks.length)} open tasks · {fmtNumber(callList.length)} calls · {fmtNumber(waList.length)} WA
+            {fmtNumber(openTasks.length)} open tasks · {fmtNumber(waList.length)} WhatsApp →
           </span>
         </button>
       </section>
@@ -255,7 +250,7 @@ export function HomePage() {
                   key={c.id}
                   type="button"
                   className="dash-stack-pill"
-                  onClick={() => navigate(c.provider === 'asterisk_freepbx' ? 'calls' : 'integrations')}
+                  onClick={() => navigate('integrations')}
                 >
                   <span className={`dot ${c.enabled ? 'dot-success' : 'dot-gray'}`} />
                   {c.providerLabel || c.name || c.provider}
@@ -263,7 +258,7 @@ export function HomePage() {
               ))
             ) : (
               <button type="button" className="btn btn-sm" onClick={() => navigate('integrations')}>
-                Connect Twenty CRM, Asterisk/FreePBX &amp; LinkedIn →
+                Connect LinkedIn, Twenty CRM &amp; Slack →
               </button>
             )}
           </div>
@@ -353,38 +348,28 @@ export function HomePage() {
 
         <div className="panel dash-card">
           <div className="panel-head">
-            <h2 className="section-title">Recent Voice Calls ({fmtNumber(callList.length)})</h2>
-            <button type="button" className="link-btn" onClick={() => navigate('calls')}>
-              Open Dialer →
+            <h2 className="section-title">Recent Prospect Replies ({fmtNumber(replyList.length)})</h2>
+            <button type="button" className="link-btn" onClick={() => navigate('replies')}>
+              Open Replies →
             </button>
           </div>
-          {callList.length === 0 ? (
-            <EmptyState title="No calls yet">Place or log a call in Reach Out → Calls.</EmptyState>
+          {replyList.length === 0 ? (
+            <EmptyState title="No replies yet">Incoming prospect replies appear here automatically.</EmptyState>
           ) : (
             <div className="crm-list-stack">
-              {callList.slice(0, 4).map((c) => (
+              {replyList.slice(0, 4).map((r) => (
                 <button
-                  key={c.id}
+                  key={String(r.id)}
                   type="button"
                   className="dash-row-item"
-                  onClick={() => navigate('calls')}
+                  onClick={() => navigate('replies')}
                 >
                   <div>
-                    <strong>{c.company || c.toNumber}</strong>
-                    <small className="muted">
-                      {c.providerLabel || c.provider} · {c.disposition || c.status}
-                    </small>
+                    <strong>{r.company || r.fromEmail}</strong>
+                    <small className="muted">{r.subject || 'Email reply'}</small>
                   </div>
-                  <Chip
-                    tone={
-                      c.status === 'completed'
-                        ? 'success'
-                        : c.status === 'blocked_compliance' || c.status === 'failed'
-                          ? 'warn'
-                          : 'accent'
-                    }
-                  >
-                    {c.status === 'completed' ? `${fmtNumber(c.durationSec)}s` : c.status}
+                  <Chip tone={r.status === 'Meeting booked' ? 'success' : 'accent'}>
+                    {r.status || 'Reply'}
                   </Chip>
                 </button>
               ))}

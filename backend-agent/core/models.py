@@ -985,11 +985,6 @@ class IntegrationConnection(TenantOwned, Timestamped):
         HUBSPOT = 'hubspot', 'HubSpot'
         PIPEDRIVE = 'pipedrive', 'Pipedrive'
         GOOGLE_SHEETS = 'google_sheets', 'Google Sheets'
-        ASTERISK_FREEPBX = 'asterisk_freepbx', 'Asterisk 22 + FreePBX 17'
-        EXOTEL = 'exotel', 'Exotel (India)'
-        VOBIZ = 'vobiz', 'Vobiz (India)'
-        TELNYX = 'telnyx', 'Telnyx SIP'
-        PLIVO = 'plivo', 'Plivo SIP'
 
     provider = models.CharField(max_length=40, choices=Providers.choices)
     name = models.CharField(max_length=160, blank=True)
@@ -1021,7 +1016,6 @@ class AutomationRule(TenantOwned, Timestamped):
         DEAL_STAGE_CHANGED = 'deal.stage_changed', 'Deal stage changed'
         MEETING_BOOKED = 'meeting.booked', 'Meeting booked'
         TASK_COMPLETED = 'task.completed', 'Task marked done'
-        CALL_COMPLETED = 'call.completed', 'Call completed'
 
     name = models.CharField(max_length=200)
     description = models.CharField(max_length=400, blank=True)
@@ -1133,52 +1127,3 @@ class SlugAttempt(models.Model):
     class Meta:
         ordering = ['-created_at']
 
-
-class CallLog(TenantOwned, Timestamped):
-    """Voice call log — Asterisk 22 + FreePBX 17 (AMI/ARI), Exotel/Vobiz, Telnyx/Plivo,
-    plus Pipecat/LiveKit AI voice & Deepgram transcript capture."""
-
-    class Providers(models.TextChoices):
-        ASTERISK_FREEPBX = 'asterisk_freepbx', 'Asterisk 22 + FreePBX 17'
-        EXOTEL = 'exotel', 'Exotel (India)'
-        VOBIZ = 'vobiz', 'Vobiz (India)'
-        TELNYX = 'telnyx', 'Telnyx SIP'
-        PLIVO = 'plivo', 'Plivo SIP'
-        MANUAL = 'manual', 'Manual / tel: Handoff'
-
-    class Directions(models.TextChoices):
-        OUTBOUND = 'outbound', 'Outbound'
-        INBOUND = 'inbound', 'Inbound'
-
-    class Statuses(models.TextChoices):
-        QUEUED = 'queued', 'Queued'
-        RINGING = 'ringing', 'Ringing'
-        IN_PROGRESS = 'in_progress', 'In progress'
-        COMPLETED = 'completed', 'Completed'
-        FAILED = 'failed', 'Failed'
-        BLOCKED = 'blocked_compliance', 'Blocked (compliance)'
-
-    lead = models.ForeignKey(Lead, null=True, blank=True, on_delete=models.SET_NULL, related_name='calls')
-    provider = models.CharField(max_length=40, choices=Providers.choices, default=Providers.ASTERISK_FREEPBX)
-    direction = models.CharField(max_length=16, choices=Directions.choices, default=Directions.OUTBOUND)
-    to_number = models.CharField(max_length=40)
-    from_number = models.CharField(max_length=40, blank=True)
-    extension = models.CharField(max_length=40, blank=True)
-    status = models.CharField(max_length=32, choices=Statuses.choices, default=Statuses.QUEUED)
-    disposition = models.CharField(max_length=80, blank=True)
-    duration_sec = models.PositiveIntegerField(default=0)
-    ai_voice_engine = models.CharField(max_length=40, blank=True)  # '', 'pipecat', 'livekit'
-    recording_notice_played = models.BooleanField(default=True)
-    recording_consent = models.BooleanField(default=False)
-    transcript = models.TextField(blank=True)
-    notes = models.TextField(blank=True)
-    external_call_id = models.CharField(max_length=160, blank=True)
-    error = models.CharField(max_length=500, blank=True)
-    started_at = models.DateTimeField(null=True, blank=True)
-    ended_at = models.DateTimeField(null=True, blank=True)
-
-    class Meta(TenantOwned.Meta):
-        ordering = ['-created_at', '-id']
-
-    def __str__(self):
-        return f'{self.provider} {self.to_number} ({self.status})'

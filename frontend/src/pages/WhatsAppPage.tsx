@@ -207,8 +207,8 @@ export function WhatsAppPage({ sub = '' }: { sub?: string }) {
   return (
     <div className="page">
       <PageHeader
-        title="WhatsApp · In-Site OpenWA"
-        subtitle="Self-hosted multi-tenant WhatsApp powered by OpenWA directly inside WarmPulse—no separate domain needed. Every outbound message still requires human approval."
+        title="WhatsApp"
+        subtitle="Connect your phone by scanning a QR code once. Nothing sends automatically—you review and approve every message before it goes out."
         actions={
           settings.data && (
             <div className="crm-inline-toggle">
@@ -239,8 +239,8 @@ export function WhatsAppPage({ sub = '' }: { sub?: string }) {
             {st?.connected
               ? `Connected · ${st.pushName || st.phone || 'Ready'}`
               : st?.reachable
-                ? `Gateway ready (${st.state || 'unpaired'})`
-                : 'OpenWA container offline (wa.me fallback active)'}
+                ? 'Ready to pair — click Pair QR below'
+                : 'WhatsApp service offline (click-to-chat fallback active)'}
           </Chip>
           {st?.sessionName && <small className="muted">Session: {st.sessionName}</small>}
           {st && (

@@ -19,7 +19,6 @@ import { MailPage } from './pages/MailPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { FollowupsPage } from './pages/FollowupsPage';
 import { WhatsAppPage } from './pages/WhatsAppPage';
-import { CallsPage } from './pages/CallsPage';
 import { IntegrationsPage } from './pages/IntegrationsPage';
 import { ConversationsPage } from './pages/ConversationsPage';
 import { TriggersPage } from './pages/TriggersPage';
@@ -465,7 +464,6 @@ function Shell({
                 {page === 'followups' && <FollowupsPage />}
                 {page === 'tasks' && <TasksPage />}
                 {page === 'whatsapp' && <WhatsAppPage sub={sub} />}
-                {page === 'calls' && <CallsPage sub={sub} />}
                 {page === 'integrations' && <IntegrationsPage sub={sub} />}
                 {page === 'conversations' && <ConversationsPage />}
                 {page === 'replies' && <RepliesPage />}

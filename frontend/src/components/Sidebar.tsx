@@ -11,7 +11,6 @@ import {
   IconInbox,
   IconLogout,
   IconMail,
-  IconPhone,
   IconPlug,
   IconPulse,
   IconSend,
@@ -52,7 +51,6 @@ const MODULE_NAV: Record<ModuleKey, NavEntry[]> = {
     { key: 'followups', label: 'Follow-ups', icon: IconBranch },
     { key: 'tasks', label: 'Tasks', icon: IconCheck },
     { key: 'whatsapp', label: 'WhatsApp', icon: IconSend },
-    { key: 'calls', label: 'Calls', icon: IconPhone },
     { key: 'integrations', label: 'LinkedIn & Apps', icon: IconPlug },
   ],
   process: [

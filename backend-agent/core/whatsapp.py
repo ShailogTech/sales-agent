@@ -123,21 +123,31 @@ def workspace_session_name():
     return LEGACY_OPENWA_SESSION
 
 
+_INTERNAL_OPENWA_URLS = {
+    'http://whatsapp-sidecar:8002',
+    'http://openwa:2785',
+    'http://openwa-api:2785',
+    'http://127.0.0.1:2785',
+    'http://localhost:2785',
+}
+
+
 def effective_openwa_config(s=None):
-    """Resolve (base_url, api_key): valid http(s) workspace override wins (ignoring
-    legacy http://whatsapp-sidecar:8002 or browser-autofilled non-URLs), else
-    platform internal OpenWA."""
+    """Resolve (base_url, api_key): valid external http(s) workspace override wins;
+    internal/default OpenWA addresses always use the platform OPENWA_API_KEY so a
+    stale or browser-autofilled workspace secret never causes a 401 rejection."""
     s = s or AppSettings.load()
-    raw_override = (s.whatsapp_sidecar_url or '').strip()
+    env_url = os.environ.get('OPENWA_URL', 'http://127.0.0.1:2785').strip().rstrip('/')
+    env_key = os.environ.get('OPENWA_API_KEY', 'warmpulse-openwa-internal').strip()
+    raw_override = (s.whatsapp_sidecar_url or '').strip().rstrip('/')
     if (
         not raw_override.startswith(('http://', 'https://'))
-        or raw_override in ('http://whatsapp-sidecar:8002', 'http://whatsapp-sidecar:8002/')
+        or raw_override in _INTERNAL_OPENWA_URLS
+        or raw_override == env_url
     ):
         raw_override = ''
-    base = (raw_override or
-            os.environ.get('OPENWA_URL', 'http://127.0.0.1:2785').strip()).rstrip('/')
-    key = ((s.whatsapp_secret or '').strip() if raw_override else '') or \
-        os.environ.get('OPENWA_API_KEY', 'warmpulse-openwa-internal').strip()
+    base = raw_override or env_url
+    key = ((s.whatsapp_secret or '').strip() if raw_override else '') or env_key
     return base, key
 
 
@@ -146,15 +156,20 @@ def _openwa(method, path, s=None, **kw):
     base, key = effective_openwa_config(s)
     if not base:
         raise SidecarError('No OpenWA gateway address configured.')
+    env_key = os.environ.get('OPENWA_API_KEY', 'warmpulse-openwa-internal').strip()
     headers = {API_KEY_HEADER: key} if key else {}
     try:
         resp = requests.request(method, f'{base}/api{path}',
                                 headers=headers,
                                 timeout=TIMEOUT, **kw)
+        if resp.status_code == 401 and env_key and key != env_key:
+            resp = requests.request(method, f'{base}/api{path}',
+                                    headers={API_KEY_HEADER: env_key},
+                                    timeout=TIMEOUT, **kw)
     except requests.RequestException as exc:
         raise SidecarError(UNREACHABLE_ERROR) from exc
     if resp.status_code == 401:
-        raise SidecarError('OpenWA API key rejected — verify OPENWA_API_KEY or workspace key.')
+        raise SidecarError('WhatsApp gateway authentication failed — check OPENWA_API_KEY on the server.')
     try:
         data = resp.json()
     except ValueError:

@@ -23,7 +23,7 @@ from django.utils import timezone
 from rest_framework.authtoken.models import Token
 
 from core.models import (
-    AppSettings, AutomationLog, AutomationRule, CallLog, ChatMessage,
+    AppSettings, AutomationLog, AutomationRule, ChatMessage,
     EmailDraft, Enrollment, IntegrationConnection, Lead, Mailbox,
     OutreachTask, PipelineRun, Potential, Reply, Sequence, SequenceStep,
     User, WhatsAppMessage, WhatsAppTemplate, Workspace, WorkspaceNotification,
@@ -497,14 +497,11 @@ class Command(BaseCommand):
                         sent_at=now - timedelta(hours=3) if st in (WhatsAppMessage.Statuses.SENT, WhatsAppMessage.Statuses.RECEIVED) else None,
                     )
 
-            # --- Sales Automation: Integrations (Twenty CRM, Asterisk/FreePBX, LinkedIn, Activepieces) ---
+            # --- Sales Automation: Integrations (Twenty CRM, LinkedIn, Activepieces) ---
             if not IntegrationConnection.objects.exists():
                 conns = [
                     (IntegrationConnection.Providers.TWENTY_CRM, 'Twenty CRM (Workspace Sync)',
                      'https://api.twenty.com', 'tw_demo_live_9f8a7b6c5d4e', {}, True),
-                    (IntegrationConnection.Providers.ASTERISK_FREEPBX, 'Office Asterisk 22 + FreePBX 17',
-                     'https://pbx.warmpulse.tech:8089', 'ari_demo_key_2026',
-                     {'ariUser': 'warmpulse', 'sipContext': 'from-internal', 'defaultExtension': '101'}, True),
                     (IntegrationConnection.Providers.LINKEDIN, 'LinkedIn Ads Lead Sync API',
                      'https://www.linkedin.com/company/warmpulse', '', {}, True),
                     (IntegrationConnection.Providers.ACTIVEPIECES, 'Activepieces Lead Router',
@@ -519,51 +516,6 @@ class Command(BaseCommand):
                         last_synced_at=now - timedelta(minutes=18),
                     )
 
-            # --- Sales Automation: Calls (Asterisk 22 + FreePBX 17) -------
-            if not CallLog.objects.exists():
-                call_specs = [
-                    ('Kaveri Cold Chain', CallLog.Providers.ASTERISK_FREEPBX, '+919876543210', '101',
-                     CallLog.Statuses.COMPLETED, 'Connected · Interested', 265, '', True, True,
-                     'Confirmed 18 cold-storage hubs need instant route calculator. Walkthrough set for 11:30 AM.',
-                     'Agent: Hi Rajesh, calling from Shailog regarding the pallet-quote audit.\nProspect: Yes Devesh, timing is great—let’s walk through it tomorrow at 11:30.',
-                     ''),
-                    ('Acme Robotics', CallLog.Providers.ASTERISK_FREEPBX, '+919820112233', '101',
-                     CallLog.Statuses.COMPLETED, 'Callback Requested', 142, '', True, True,
-                     'Asked for fixed-price quote breakdown across Pune & Chennai regions.',
-                     'Agent: Following up on the mobile configurator audit.\nProspect: Send over the milestone pricing and call me Friday afternoon.',
-                     ''),
-                    ('Deccan Solar Tech', CallLog.Providers.EXOTEL, '+919849022334', '102',
-                     CallLog.Statuses.COMPLETED, 'Left Voicemail', 48, 'pipecat', True, False,
-                     'Left concise voicemail referencing the 3-step solar ROI calculator.',
-                     '', ''),
-                    ('Kestrel Manufacturing', CallLog.Providers.ASTERISK_FREEPBX, '+447911123456', '101',
-                     CallLog.Statuses.BLOCKED, '', 0, 'pipecat', True, False,
-                     'Automated AI dial attempt blocked automatically by compliance engine.', '',
-                     'Blocked by UK PECR Reg. 19: automated AI voice calls to UK (+44) numbers are prohibited.'),
-                ]
-                for (company, prov, num, ext, st, disp, dur, ai_eng, notice, consent,
-                     notes, trans, err) in call_specs:
-                    CallLog.objects.create(
-                        lead=lead_by_name.get(company),
-                        provider=prov,
-                        direction=CallLog.Directions.OUTBOUND,
-                        to_number=num,
-                        from_number='+912248901100',
-                        extension=ext,
-                        status=st,
-                        disposition=disp,
-                        duration_sec=dur,
-                        ai_voice_engine=ai_eng,
-                        recording_notice_played=notice,
-                        recording_consent=consent,
-                        notes=notes,
-                        transcript=trans,
-                        error=err,
-                        external_call_id=f'ast-demo-{secrets.token_hex(4)}' if st == CallLog.Statuses.COMPLETED else '',
-                        started_at=now - timedelta(hours=2),
-                        ended_at=now - timedelta(hours=2) + timedelta(seconds=dur) if dur else None,
-                    )
-
             # --- Process Automation: Triggers & Logs ----------------------
             if not AutomationRule.objects.exists():
                 r1 = AutomationRule.objects.create(
@@ -576,23 +528,14 @@ class Command(BaseCommand):
                 )
                 r2 = AutomationRule.objects.create(
                     name='Interested reply → Advance deal to Qualified & alert team',
-                    description='Moves deal stage forward and creates a high-priority Asterisk/FreePBX call task.',
+                    description='Moves deal stage forward and creates a high-priority follow-up task.',
                     event=AutomationRule.Events.REPLY_RECEIVED,
                     conditions={'replyIntent': 'interested'},
-                    actions=[{'type': 'change_deal_stage', 'stage': 'qualified'}, {'type': 'create_task', 'channel': 'call'}],
+                    actions=[{'type': 'change_deal_stage', 'stage': 'qualified'}, {'type': 'create_task', 'channel': 'linkedin'}],
                     enabled=True, run_count=6, last_triggered_at=now - timedelta(hours=2),
                 )
-                r3 = AutomationRule.objects.create(
-                    name='Call completed → Push Deepgram transcript note to Twenty CRM',
-                    description='Attaches post-call disposition & transcript directly onto the Twenty CRM record.',
-                    event=AutomationRule.Events.CALL_COMPLETED,
-                    conditions={},
-                    actions=[{'type': 'push_crm'}, {'type': 'send_webhook'}],
-                    enabled=True, run_count=5, last_triggered_at=now - timedelta(hours=1),
-                )
                 for rule, comp, ev, summ in [
-                    (r3, 'Kaveri Cold Chain', 'call.completed', 'Synced 265s call transcript & disposition to Twenty CRM'),
-                    (r2, 'Acme Robotics', 'reply.received', 'Moved deal to Negotiation & queued high-priority call task'),
+                    (r2, 'Acme Robotics', 'reply.received', 'Moved deal to Qualified & queued high-priority follow-up task'),
                     (r1, 'Deccan Solar Tech', 'lead.high_score', 'Queued LinkedIn connection task & pushed lead (score 87) to Twenty CRM'),
                     (r1, 'BlueRiver Finance', 'lead.high_score', 'Pushed lead (score 89) to Twenty CRM & notified workspace'),
                 ]:

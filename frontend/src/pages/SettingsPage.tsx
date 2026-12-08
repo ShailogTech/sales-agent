@@ -27,7 +27,6 @@ const SECTIONS: { key: SettingsSection; label: string; hint: string }[] = [
   { key: 'templates', label: 'Email templates', hint: 'How emails start' },
   { key: 'followups', label: 'Follow-ups', hint: 'Reminders after the first email' },
   { key: 'whatsapp', label: 'WhatsApp', hint: 'Optional, off by default' },
-  { key: 'calls', label: 'Calls & PBX', hint: 'Asterisk, FreePBX, Exotel, Telnyx, Plivo' },
   { key: 'schedule', label: 'Schedule & reports', hint: 'Autopilot and daily report' },
   { key: 'account', label: 'Account', hint: 'Password, username and format' },
   { key: 'twofactor', label: 'Two-factor', hint: 'Secure your account with an authenticator' },
@@ -90,21 +89,6 @@ export function SettingsPage({ section: raw }: { section: string }) {
             <AccountSection />
           ) : section === 'twofactor' ? (
             <TwoFactorSection />
-          ) : section === 'calls' ? (
-            <section className="panel">
-              <h3 style={{ marginTop: 0 }}>Voice Calling &amp; PBX (Asterisk 22 + FreePBX 17 / SIP)</h3>
-              <p style={{ color: 'var(--text-2)', margin: '8px 0 16px' }}>
-                Connect Asterisk 22 + FreePBX 17 (AMI/ARI), Exotel (India PSTN), Vobiz, Telnyx, or Plivo, configure Pipecat/LiveKit AI voice URLs, and copy your workspace Deepgram transcript webhook.
-              </p>
-              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                <button type="button" className="btn btn-primary" onClick={() => navigate('calls', 'setup')}>
-                  Open Calling Setup &amp; Webhooks →
-                </button>
-                <button type="button" className="btn" onClick={() => navigate('integrations', 'crms')}>
-                  Configure Twenty CRM Sync →
-                </button>
-              </div>
-            </section>
           ) : loaded.loading ? (
             <section className="panel">
               <Skeleton rows={5} height={38} />
