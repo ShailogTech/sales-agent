@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { AnimatedList } from '../components/AnimatedList';
 import { ApprovalQueue } from '../components/ApprovalQueue';
+import { AssistantBanner } from '../components/AssistantBanner';
 import { useAutopilotSummary } from '../components/AutopilotPill';
 import { CycleButton } from '../components/CycleButton';
 import { FitChip, LeadDrawer } from '../components/LeadDrawer';
@@ -167,6 +168,8 @@ export function HomePage() {
         subtitle="Here's what your sales assistant has been doing, and what needs you."
         actions={<CycleButton />}
       />
+
+      <AssistantBanner waiting={waiting} leadCount={leadList.length} />
 
       <MagicBento
         items={bentoItems}
