@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
 import { GlassBackdrop } from './components/Lightfall';
+import { DashboardSplash } from './components/DashboardSplash';
 import LatticeLoader from './components/reactbits/LatticeLoader';
 import { GuideWidget } from './components/GuideWidget';
 import { Tutor } from './components/Tutor';
@@ -411,6 +412,7 @@ function Shell({
 
   return (
     <div className="app-shell">
+      <DashboardSplash />
       {/* a button, not #main: the hash router would read that as an unknown page and bounce to Home */}
       <button type="button" className="skip-link" onClick={() => document.getElementById('main')?.focus()}>
         Skip to content

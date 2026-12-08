@@ -108,6 +108,65 @@ html {
   scroll-behavior: smooth;
 }
 
+/* Top-left logo boom splash on dashboard entry */
+.dash-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  pointer-events: none;
+  background: rgba(255, 250, 245, 0.94);
+  backdrop-filter: blur(8px);
+  overflow: hidden;
+}
+
+.dash-splash-logo {
+  position: absolute;
+  top: 26px;
+  left: 26px;
+  width: 64px;
+  height: 64px;
+  border-radius: 18px;
+  background: #ffffff;
+  border: 2px solid #f97316;
+  box-shadow: 0 14px 36px -6px rgba(249, 115, 22, 0.45);
+  display: grid;
+  place-items: center;
+  z-index: 3;
+}
+
+.dash-splash-logo img {
+  width: 38px;
+  height: 38px;
+  display: block;
+}
+
+.dash-splash-ring {
+  position: absolute;
+  top: 26px;
+  left: 26px;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  border: 3px solid #f97316;
+  z-index: 2;
+}
+
+.dash-splash-ring-2 {
+  border-color: #fb923c;
+  border-width: 2px;
+}
+
+.dash-splash-burst {
+  position: absolute;
+  top: 26px;
+  left: 26px;
+  width: 90px;
+  height: 90px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(249, 115, 22, 0.42) 0%, rgba(251, 146, 60, 0.18) 55%, transparent 75%);
+  z-index: 1;
+}
+
 html,
 body {
   margin: 0;
