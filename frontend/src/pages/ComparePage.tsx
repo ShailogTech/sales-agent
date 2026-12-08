@@ -177,8 +177,9 @@ export function ComparePage({ which }: { which: 'apollo' | 'leadsgorilla' }) {
         </div>
 
         <p className="mk-fine mk-gap-top">
-          Honest note: WarmPulse does not reply to prospects for you. Mailbox warmup is built in; sending caps, mailbox
-          rotation, a reply inbox and follow-up sequences are coming soon. See <a href="/pricing">pricing</a>.
+          Honest note: WarmPulse keeps you in control before sending. Mailbox warmup, a unified reply inbox,
+          multi-channel follow-up sequences, OpenWA WhatsApp, LinkedIn Lead Sync, Asterisk/FreePBX calling, and
+          Twenty CRM sync are all built in. See <a href="/pricing">pricing</a>.
         </p>
       </section>
 

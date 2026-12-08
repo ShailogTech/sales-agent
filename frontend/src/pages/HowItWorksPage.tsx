@@ -67,11 +67,11 @@ const STEPS = [
   },
 ];
 
-const SOON = [
-  'Sending caps and mailbox rotation',
-  'A reply inbox inside the app',
-  'Follow-up sequences',
-  'WhatsApp and LinkedIn assisted steps',
+const INCLUDED_NOW = [
+  'Unified reply inbox & threaded webmail inside the app',
+  'Multi-channel follow-up sequences (Email, WhatsApp, LinkedIn & Calls)',
+  'Built-in OpenWA WhatsApp gateway & LinkedIn Lead Sync API',
+  'Asterisk 22 + FreePBX 17, Exotel, Vobiz, Telnyx & Plivo calling + Twenty CRM sync',
 ];
 
 export function HowItWorksPage() {
@@ -316,9 +316,9 @@ export function HowItWorksPage() {
 
       <section className="lp-section mk-section">
         <div className="mk-card mk-soon">
-          <h2 className="mk-h3">Coming soon</h2>
+          <h2 className="mk-h3">Also included out of the box</h2>
           <ul className="mk-list">
-            {SOON.map((s) => (
+            {INCLUDED_NOW.map((s) => (
               <li key={s}>{s}</li>
             ))}
           </ul>

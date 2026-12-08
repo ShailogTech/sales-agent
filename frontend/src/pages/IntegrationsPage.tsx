@@ -169,7 +169,7 @@ export function IntegrationsPage() {
   const [tab, setTab] = useState<HubTab>('linkedin');
   const [version, setVersion] = useState(0);
 
-  const [provider, setProvider] = useState<IntegrationProvider>('slack');
+  const [provider, setProvider] = useState<IntegrationProvider>('linkedin');
   const [connName, setConnName] = useState('');
   const [targetUrl, setTargetUrl] = useState('');
   const [apiKey, setApiKey] = useState('');
@@ -207,7 +207,7 @@ export function IntegrationsPage() {
 
   const handleAddConnection = async () => {
     const meta = PROVIDER_META[provider];
-    if (!targetUrl.trim() && !apiKey.trim() && meta.group !== 'calendars') {
+    if (!targetUrl.trim() && !apiKey.trim() && meta.group !== 'calendars' && meta.group !== 'linkedin') {
       toast.error('Provide a URL or API token first.');
       return;
     }
@@ -425,10 +425,11 @@ export function IntegrationsPage() {
         </section>
       )}
 
-      {tab !== 'linkedin' && (
-        <div className="crm-split-grid">
+      <div className="crm-split-grid" style={tab === 'linkedin' ? { marginTop: 16 } : undefined}>
           <section className="panel">
-            <h3 style={{ marginTop: 0 }}>Add connection</h3>
+            <h3 style={{ marginTop: 0 }}>
+              {tab === 'linkedin' ? 'Connect LinkedIn Lead Sync API Webhook' : 'Add connection'}
+            </h3>
             <Field label="Platform / software">
               <select
                 value={provider}
@@ -569,7 +570,6 @@ export function IntegrationsPage() {
             )}
           </section>
         </div>
-      )}
     </div>
   );
 }

@@ -114,8 +114,66 @@ def _ami_send(host, port, username, secret, action_lines):
         sock.close()
 
 
+def _exotel_originate(conn, cfg, clean_num, caller_id, ext):
+    sid = (cfg.get('accountSid') or '').strip()
+    api_key = (cfg.get('apiKey') or cfg.get('ariUser') or '').strip()
+    api_token = (conn.api_key or cfg.get('apiToken') or '').strip()
+    subdomain = (cfg.get('subdomain') or 'api.exotel.com').strip().replace('https://', '').replace('http://', '').rstrip('/')
+    if not (sid and api_key and api_token):
+        return None
+    from_agent = (cfg.get('agentPhone') or ext or caller_id).strip()
+    exophone = (caller_id or cfg.get('callerId') or '').strip()
+    if not from_agent or not exophone:
+        raise CallError('Exotel requires Agent Phone (From) and ExoPhone (Caller ID).')
+    url = f'https://{subdomain}/v1/Accounts/{sid}/Calls/connect.json'
+    resp = requests.post(
+        url,
+        auth=(api_key, api_token),
+        data={'From': from_agent, 'To': clean_num, 'CallerId': exophone},
+        timeout=HTTP_TIMEOUT,
+    )
+    resp.raise_for_status()
+    body = resp.json() if resp.content else {}
+    return str(((body.get('Call') or {}).get('Sid')) or body.get('sid') or '')[:160]
+
+
+def _telnyx_originate(conn, cfg, clean_num, caller_id):
+    api_key = (conn.api_key or '').strip()
+    connection_id = (cfg.get('connectionId') or '').strip()
+    from_num = (caller_id or cfg.get('callerId') or '').strip()
+    if not (api_key and connection_id and from_num):
+        return None
+    url = (conn.target_url or 'https://api.telnyx.com/v2/calls').strip()
+    resp = requests.post(
+        url,
+        headers={'Authorization': f'Bearer {api_key}', 'Content-Type': 'application/json'},
+        json={'connection_id': connection_id, 'to': clean_num, 'from': from_num},
+        timeout=HTTP_TIMEOUT,
+    )
+    resp.raise_for_status()
+    body = resp.json() if resp.content else {}
+    return str(((body.get('data') or {}).get('call_control_id')) or '')[:160]
+
+
+def _plivo_originate(conn, cfg, clean_num, caller_id):
+    auth_id = (cfg.get('authId') or '').strip()
+    auth_token = (conn.api_key or '').strip()
+    from_num = (caller_id or cfg.get('callerId') or '').strip()
+    answer_url = (cfg.get('answerUrl') or conn.target_url or '').strip()
+    if not (auth_id and auth_token and from_num):
+        return None
+    url = f'https://api.plivo.com/v1/Account/{auth_id}/Call/'
+    payload = {'from': from_num, 'to': clean_num}
+    if answer_url:
+        payload['answer_url'] = answer_url
+    resp = requests.post(url, auth=(auth_id, auth_token), json=payload, timeout=HTTP_TIMEOUT)
+    resp.raise_for_status()
+    body = resp.json() if resp.content else {}
+    return str(body.get('request_uuid') or '')[:160]
+
+
 def test_calling_connection(conn):
-    """Test Asterisk 22 + FreePBX 17 (ARI or AMI) or SIP carrier webhook."""
+    """Test Asterisk 22 + FreePBX 17 (ARI or AMI) or SIP carrier API/webhook."""
     cfg = conn.config or {}
     if conn.provider == IntegrationConnection.Providers.ASTERISK_FREEPBX:
         ari_url = (cfg.get('ariUrl') or conn.target_url or '').strip().rstrip('/')
@@ -149,6 +207,59 @@ def test_calling_connection(conn):
             err = str(exc)[:480]
             IntegrationConnection.objects.filter(pk=conn.pk).update(
                 last_error=err, updated_at=timezone.now())
+            raise CallError(err) from exc
+
+    if conn.provider == IntegrationConnection.Providers.EXOTEL and cfg.get('accountSid'):
+        sid = cfg.get('accountSid').strip()
+        api_key = (cfg.get('apiKey') or '').strip()
+        api_token = (conn.api_key or '').strip()
+        subdomain = (cfg.get('subdomain') or 'api.exotel.com').strip().replace('https://', '').replace('http://', '').rstrip('/')
+        try:
+            resp = requests.get(
+                f'https://{subdomain}/v1/Accounts/{sid}.json',
+                auth=(api_key, api_token),
+                timeout=HTTP_TIMEOUT,
+            )
+            resp.raise_for_status()
+            IntegrationConnection.objects.filter(pk=conn.pk).update(
+                last_synced_at=timezone.now(), last_error='', updated_at=timezone.now())
+            return 'Exotel India PSTN account verified.'
+        except Exception as exc:
+            err = str(exc)[:480]
+            IntegrationConnection.objects.filter(pk=conn.pk).update(last_error=err, updated_at=timezone.now())
+            raise CallError(err) from exc
+
+    if conn.provider == IntegrationConnection.Providers.TELNYX and conn.api_key:
+        try:
+            resp = requests.get(
+                'https://api.telnyx.com/v2/balance',
+                headers={'Authorization': f'Bearer {conn.api_key.strip()}'},
+                timeout=HTTP_TIMEOUT,
+            )
+            resp.raise_for_status()
+            IntegrationConnection.objects.filter(pk=conn.pk).update(
+                last_synced_at=timezone.now(), last_error='', updated_at=timezone.now())
+            return 'Telnyx SIP API key verified.'
+        except Exception as exc:
+            err = str(exc)[:480]
+            IntegrationConnection.objects.filter(pk=conn.pk).update(last_error=err, updated_at=timezone.now())
+            raise CallError(err) from exc
+
+    if conn.provider == IntegrationConnection.Providers.PLIVO and cfg.get('authId') and conn.api_key:
+        try:
+            auth_id = cfg.get('authId').strip()
+            resp = requests.get(
+                f'https://api.plivo.com/v1/Account/{auth_id}/',
+                auth=(auth_id, conn.api_key.strip()),
+                timeout=HTTP_TIMEOUT,
+            )
+            resp.raise_for_status()
+            IntegrationConnection.objects.filter(pk=conn.pk).update(
+                last_synced_at=timezone.now(), last_error='', updated_at=timezone.now())
+            return 'Plivo Voice API credentials verified.'
+        except Exception as exc:
+            err = str(exc)[:480]
+            IntegrationConnection.objects.filter(pk=conn.pk).update(last_error=err, updated_at=timezone.now())
             raise CallError(err) from exc
 
     if conn.target_url:
@@ -261,6 +372,42 @@ def originate_call(
                     raise CallError(out[:300])
                 call_log.status = CallLog.Statuses.RINGING
                 call_log.save(update_fields=['status', 'updated_at'])
+        except Exception as exc:
+            call_log.status = CallLog.Statuses.FAILED
+            call_log.error = str(exc)[:480]
+            call_log.save(update_fields=['status', 'error', 'updated_at'])
+            raise CallError(str(exc)) from exc
+    elif conn and provider == CallLog.Providers.EXOTEL and cfg.get('accountSid'):
+        try:
+            ext_id = _exotel_originate(conn, cfg, clean_num, caller_id, ext)
+            if ext_id is not None:
+                call_log.external_call_id = ext_id
+                call_log.status = CallLog.Statuses.RINGING
+                call_log.save(update_fields=['external_call_id', 'status', 'updated_at'])
+        except Exception as exc:
+            call_log.status = CallLog.Statuses.FAILED
+            call_log.error = str(exc)[:480]
+            call_log.save(update_fields=['status', 'error', 'updated_at'])
+            raise CallError(str(exc)) from exc
+    elif conn and provider == CallLog.Providers.TELNYX and cfg.get('connectionId') and conn.api_key:
+        try:
+            ext_id = _telnyx_originate(conn, cfg, clean_num, caller_id)
+            if ext_id is not None:
+                call_log.external_call_id = ext_id
+                call_log.status = CallLog.Statuses.RINGING
+                call_log.save(update_fields=['external_call_id', 'status', 'updated_at'])
+        except Exception as exc:
+            call_log.status = CallLog.Statuses.FAILED
+            call_log.error = str(exc)[:480]
+            call_log.save(update_fields=['status', 'error', 'updated_at'])
+            raise CallError(str(exc)) from exc
+    elif conn and provider == CallLog.Providers.PLIVO and cfg.get('authId') and conn.api_key:
+        try:
+            ext_id = _plivo_originate(conn, cfg, clean_num, caller_id)
+            if ext_id is not None:
+                call_log.external_call_id = ext_id
+                call_log.status = CallLog.Statuses.RINGING
+                call_log.save(update_fields=['external_call_id', 'status', 'updated_at'])
         except Exception as exc:
             call_log.status = CallLog.Statuses.FAILED
             call_log.error = str(exc)[:480]

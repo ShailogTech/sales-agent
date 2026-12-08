@@ -157,3 +157,104 @@ class TwentyCallingLinkedInTests(TenantTestCase):
         self.assertEqual(w.data['jurisdiction'], 'IN_DPDP')
         lead = Lead.objects.get(pk=w.data['leadId'])
         self.assertIsNotNone(lead.retention_expires_at)
+
+    @mock.patch('core.calling.requests.post')
+    @mock.patch('core.calling.requests.get')
+    def test_exotel_telnyx_plivo_native_originate_and_verify(self, mock_get, mock_post):
+        mock_get.return_value = _FakeResp(200, {'ok': True})
+        mock_post.side_effect = [
+            _FakeResp(200, {'Call': {'Sid': 'exo-sid-1'}}),
+            _FakeResp(200, {'data': {'call_control_id': 'telnyx-ctrl-2'}}),
+            _FakeResp(201, {'request_uuid': 'plivo-uuid-3'}),
+        ]
+
+        # 1) Exotel (India PSTN)
+        r_exo = self.client.post('/api/integrations/', {
+            'provider': 'exotel',
+            'name': 'Exotel India',
+            'apiKey': 'exo_token_123',
+            'config': {
+                'accountSid': 'warmpulse1',
+                'apiKey': 'exo_key_123',
+                'subdomain': 'api.in.exotel.com',
+                'callerId': '+918044556677',
+                'agentPhone': '+919820000001',
+            },
+        }, format='json')
+        self.assertEqual(r_exo.status_code, 201)
+        t_exo = self.client.post(f'/api/integrations/{r_exo.data["id"]}/test/')
+        self.assertEqual(t_exo.status_code, 200)
+        self.assertTrue(t_exo.data['ok'])
+
+        c_exo = self.client.post('/api/calls/originate/', {
+            'leadId': self.lead.pk,
+            'toNumber': '+919820011223',
+            'provider': 'exotel',
+            'recordingNoticePlayed': True,
+        }, format='json')
+        self.assertEqual(c_exo.status_code, 201)
+        self.assertEqual(c_exo.data['status'], 'ringing')
+        self.assertEqual(c_exo.data['externalCallId'], 'exo-sid-1')
+
+        # 2) Telnyx SIP
+        r_tel = self.client.post('/api/integrations/', {
+            'provider': 'telnyx',
+            'name': 'Telnyx Global',
+            'apiKey': 'KEY01_test',
+            'config': {'connectionId': 'conn-999', 'callerId': '+14155550100'},
+        }, format='json')
+        self.assertEqual(r_tel.status_code, 201)
+        self.assertEqual(self.client.post(f'/api/integrations/{r_tel.data["id"]}/test/').status_code, 200)
+        c_tel = self.client.post('/api/calls/originate/', {
+            'toNumber': '+14155550199',
+            'provider': 'telnyx',
+            'recordingNoticePlayed': True,
+        }, format='json')
+        self.assertEqual(c_tel.status_code, 201)
+        self.assertEqual(c_tel.data['externalCallId'], 'telnyx-ctrl-2')
+
+        # 3) Plivo SIP
+        r_pli = self.client.post('/api/integrations/', {
+            'provider': 'plivo',
+            'name': 'Plivo Voice',
+            'apiKey': 'plivo_token_abc',
+            'config': {'authId': 'MA123456', 'callerId': '+14155550200'},
+        }, format='json')
+        self.assertEqual(r_pli.status_code, 201)
+        self.assertEqual(self.client.post(f'/api/integrations/{r_pli.data["id"]}/test/').status_code, 200)
+        c_pli = self.client.post('/api/calls/originate/', {
+            'toNumber': '+14155550299',
+            'provider': 'plivo',
+            'recordingNoticePlayed': True,
+        }, format='json')
+        self.assertEqual(c_pli.status_code, 201)
+        self.assertEqual(c_pli.data['externalCallId'], 'plivo-uuid-3')
+
+    def test_inbound_call_deepgram_webhook_completes_call(self):
+        r = self.client.post('/api/integrations/', {
+            'provider': 'asterisk_freepbx',
+            'name': 'FreePBX Webhook',
+            'config': {'ariUrl': 'https://pbx.example.com:8089'},
+        }, format='json')
+        tok = r.data['webhookToken']
+        self.assertTrue(len(tok) >= 12)
+
+        call = CallLog.objects.create(
+            lead=self.lead,
+            provider=CallLog.Providers.ASTERISK_FREEPBX,
+            to_number='+919820011223',
+            status=CallLog.Statuses.RINGING,
+            recording_notice_played=True,
+        )
+        anon = APIClient()
+        w = anon.post(f'/api/webhooks/calls/{tok}/', {
+            'callId': call.pk,
+            'disposition': 'Connected · Interested',
+            'durationSec': 92,
+            'transcript': 'Deepgram: Prospect asked for pricing deck.',
+            'recordingConsent': True,
+        }, format='json')
+        self.assertEqual(w.status_code, 200)
+        call.refresh_from_db()
+        self.assertEqual(call.status, CallLog.Statuses.COMPLETED)
+        self.assertIn('pricing deck', call.transcript)
