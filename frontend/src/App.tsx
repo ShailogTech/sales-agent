@@ -374,7 +374,6 @@ function Shell({
   const [menuOpen, setMenuOpen] = useState(false);
   const [paywalled, setPaywalled] = useState(false);
   const mainRef = useRef<HTMLElement>(null);
-  const shellRef = useRef<HTMLDivElement>(null);
 
   useGsapScrollReveal(mainRef, [page]);
   // inside the "enter as user" tab the setup chat and the product tour belong
@@ -413,8 +412,8 @@ function Shell({
 
   return (
     <>
-      <DashboardSplash shellRef={shellRef} />
-      <div ref={shellRef} className="app-shell">
+      <DashboardSplash />
+      <div className="app-shell">
         {/* a button, not #main: the hash router would read that as an unknown page and bounce to Home */}
       <button type="button" className="skip-link" onClick={() => document.getElementById('main')?.focus()}>
         Skip to content

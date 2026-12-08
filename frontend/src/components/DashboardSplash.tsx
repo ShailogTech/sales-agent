@@ -1,42 +1,37 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
 
 /**
- * Dashboard entry sequence:
- * 1. WarmPulse logo loads cleanly in the center of the page.
+ * Non-blocking dashboard entry splash:
+ * 1. WarmPulse logo pops in at the center of the page.
  * 2. It glides smoothly to the top-left corner.
- * 3. A circular portal expands from that top-left spot to reveal the dashboard.
+ * 3. The splash curtain fades out cleanly to reveal the already-mounted dashboard.
  */
-export function DashboardSplash({ shellRef }: { shellRef: RefObject<HTMLDivElement | null> }) {
+export function DashboardSplash() {
   const [done, setDone] = useState(false);
   const backdropRef = useRef<HTMLDivElement>(null);
   const logoRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const shell = shellRef.current;
     const logo = logoRef.current;
     const backdrop = backdropRef.current;
-    if (!shell || !logo || !backdrop || typeof window === 'undefined') return;
+    if (!logo || !backdrop || typeof window === 'undefined') {
+      setDone(true);
+      return;
+    }
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       setDone(true);
       return;
     }
 
-    const finish = () => {
-      gsap.set(shell, { clearProps: 'clipPath' });
-      setDone(true);
-    };
-
-    // Hard safety net: never leave the dashboard hidden or clipped past 1.8s
-    const safety = window.setTimeout(finish, 1800);
+    // Hard safety net: never keep the splash mounted past 1.4s
+    const safety = window.setTimeout(() => setDone(true), 1400);
 
     const ctx = gsap.context(() => {
-      gsap.set(shell, { clipPath: 'circle(0px at 54px 52px)' });
-
       const tl = gsap.timeline({
         onComplete: () => {
           window.clearTimeout(safety);
-          finish();
+          setDone(true);
         },
       });
 
@@ -53,37 +48,37 @@ export function DashboardSplash({ shellRef }: { shellRef: RefObject<HTMLDivEleme
         {
           scale: 1.12,
           opacity: 1,
-          duration: 0.32,
+          duration: 0.28,
           ease: 'back.out(2)',
         }
       )
         .to(logo, {
           scale: 1,
-          duration: 0.14,
+          duration: 0.12,
           ease: 'power2.out',
         })
         .to(logo, {
           left: '54px',
           top: '52px',
           scale: 0.72,
-          duration: 0.42,
+          duration: 0.38,
           ease: 'power3.inOut',
         })
         .to(
-          shell,
+          backdrop,
           {
-            clipPath: 'circle(155% at 54px 52px)',
-            duration: 0.72,
-            ease: 'power3.inOut',
+            opacity: 0,
+            duration: 0.42,
+            ease: 'power2.out',
           },
-          '-=0.06'
+          '-=0.05'
         )
         .to(
           logo,
           {
             opacity: 0,
-            scale: 0.6,
-            duration: 0.22,
+            scale: 0.65,
+            duration: 0.25,
             ease: 'power2.out',
           },
           '<'
@@ -92,16 +87,15 @@ export function DashboardSplash({ shellRef }: { shellRef: RefObject<HTMLDivEleme
 
     return () => {
       window.clearTimeout(safety);
-      gsap.set(shell, { clearProps: 'clipPath' });
       ctx.revert();
     };
-  }, [shellRef]);
+  }, []);
 
   if (done) return null;
 
   return (
     <>
-      <div ref={backdropRef} className="dash-reveal-backdrop" aria-hidden="true" />
+      <div ref={backdropRef} className="dash-reveal-backdrop dash-reveal-overlay" aria-hidden="true" />
       <div ref={logoRef} className="dash-center-logo" aria-hidden="true">
         <img src="/warmpulse-logo.svg" alt="" />
       </div>

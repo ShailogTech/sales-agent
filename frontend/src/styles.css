@@ -117,6 +117,10 @@ html {
   pointer-events: none;
 }
 
+.dash-reveal-overlay {
+  z-index: 9998;
+}
+
 .dash-center-logo {
   position: fixed;
   top: 50%;
