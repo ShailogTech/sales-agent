@@ -117,6 +117,28 @@ html {
   pointer-events: none;
 }
 
+.dash-center-logo {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 2.5px solid #f97316;
+  box-shadow: 0 18px 44px -8px rgba(249, 115, 22, 0.5);
+  display: grid;
+  place-items: center;
+  z-index: 9999;
+  pointer-events: none;
+}
+
+.dash-center-logo img {
+  width: 46px;
+  height: 46px;
+  display: block;
+}
+
 .app-shell {
   position: relative;
   z-index: 1;
