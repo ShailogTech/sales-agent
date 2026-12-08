@@ -78,20 +78,20 @@ export function AssistantBanner({ waiting, leadCount }: { waiting: number; leadC
         </button>
       </div>
 
-      <div className="dash-assistant-art" aria-hidden="true">
-        <svg viewBox="0 0 180 150" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <rect x="64" y="108" width="64" height="34" rx="8" fill="#FFF7ED" />
-          <path d="M50 96c8 10 22 14 38 14h16c10 0 18-6 20-16l6-28c2-10-6-18-16-18h-8c-8 0-16 6-18 14l-4 18-24-4-10 20Z" fill="#1F2937" />
-          <path d="M98 48c10 0 22 6 24 20l4 24H96l-4-32c0-7 2-12 6-12Z" fill="#FDE047" />
-          <circle cx="102" cy="28" r="13" fill="#FDBA74" />
-          <path d="M90 25c0-9 8-15 16-14 7 1 11 6 11 13-4-2-9-3-14-1-4 1-8 3-13 2Z" fill="#1E1B4B" />
-          <path d="M54 56 66 84h28" stroke="#0F766E" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" />
-          <path d="M38 104 54 96l10 12-16 14-10-18Z" fill="#1F2937" />
-          <rect x="24" y="18" width="46" height="28" rx="9" fill="#FFFFFF" fillOpacity="0.94" />
-          <circle cx="38" cy="32" r="3" fill="#EA580C" />
-          <circle cx="47" cy="32" r="3" fill="#F97316" />
-          <circle cx="56" cy="32" r="3" fill="#FDBA74" />
-        </svg>
+      <div className="dash-assistant-art">
+        <button
+          type="button"
+          className="dash-assistant-bot-card"
+          onClick={() => navigate('assistant')}
+          aria-label="Open Assistant chatbot"
+          title="Open Assistant chatbot"
+        >
+          <span className="dash-assistant-bot-icon" aria-hidden="true">
+            <IconChatbot size={40} />
+          </span>
+          <strong>AI Assistant</strong>
+          <small>Ask or run tasks →</small>
+        </button>
       </div>
     </section>
   );
