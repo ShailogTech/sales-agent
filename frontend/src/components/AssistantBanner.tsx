@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { sendChatMessage } from '../lib/api';
+import { getCurrentUser, sendChatMessage } from '../lib/api';
 import { getMe } from '../lib/platform';
 import { navigate } from '../lib/router';
 import { IconChatbot, IconSend } from './icons';
@@ -15,9 +15,11 @@ export function AssistantBanner({ waiting, leadCount }: { waiting: number; leadC
   const [sending, setSending] = useState(false);
 
   useEffect(() => {
-    getMe()
-      .then((me) => setName(me?.username || ''))
-      .catch(() => undefined);
+    Promise.all([getMe().catch(() => null), getCurrentUser().catch(() => null)]).then(([me, user]) => {
+      const raw = me?.username || user?.name || '';
+      const clean = raw.includes('@') ? raw.split('@')[0] : raw;
+      setName(clean);
+    });
   }, []);
 
   const ask = async (e: React.FormEvent) => {
