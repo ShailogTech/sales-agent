@@ -26,7 +26,6 @@ import { TriggersPage } from './pages/TriggersPage';
 import { NotificationsPage } from './pages/NotificationsPage';
 import { FormatScope } from './components/FormatScope';
 import { ConfigGateModal } from './components/ConfigGate';
-import { RightRail } from './components/RightRail';
 import { LoginPage } from './pages/LoginPage';
 import { AdminLoginPage } from './pages/AdminLoginPage';
 import { ImpersonatePage } from './pages/ImpersonatePage';
@@ -422,67 +421,62 @@ function Shell({
   useEffect(() => setMenuOpen(false), [page]);
 
   return (
-    <div className="app-shell v30-shell">
+    <div className="app-shell">
       {/* a button, not #main: the hash router would read that as an unknown page and bounce to Home */}
       <button type="button" className="skip-link" onClick={() => document.getElementById('main')?.focus()}>
         Skip to content
       </button>
-      <div className="v30-stage">
-        <div className="v30-window">
-          <Sidebar
-            page={page}
-            open={menuOpen}
-            onClose={() => setMenuOpen(false)}
-            demo={demo}
-            onBackToHome={onBackToHome}
-            onSignOut={onSignOut}
-          />
-          {menuOpen && <div className="scrim" onClick={() => setMenuOpen(false)} aria-hidden />}
-          <div className="main">
-            <TopBar page={page} onMenu={() => setMenuOpen(true)} demo={demo} onBackToHome={onBackToHome} />
-            {paywalled && (
-              <Banner
-                tone="warn"
-                title="A paid plan is needed to make changes"
-                action={
-                  <button className="btn btn-sm btn-primary" onClick={() => { setPaywalled(false); navigate('settings', 'billing'); }}>
-                    Go to billing
-                  </button>
-                }
-              >
-                You can still look around. Choose a plan to start finding leads and sending emails.
-              </Banner>
+      <Sidebar
+        page={page}
+        open={menuOpen}
+        onClose={() => setMenuOpen(false)}
+        demo={demo}
+        onBackToHome={onBackToHome}
+        onSignOut={onSignOut}
+      />
+      {menuOpen && <div className="scrim" onClick={() => setMenuOpen(false)} aria-hidden />}
+      <div className="main">
+        <TopBar page={page} onMenu={() => setMenuOpen(true)} demo={demo} onBackToHome={onBackToHome} />
+        {paywalled && (
+          <Banner
+            tone="warn"
+            title="A paid plan is needed to make changes"
+            action={
+              <button className="btn btn-sm btn-primary" onClick={() => { setPaywalled(false); navigate('settings', 'billing'); }}>
+                Go to billing
+              </button>
+            }
+          >
+            You can still look around. Choose a plan to start finding leads and sending emails.
+          </Banner>
+        )}
+        <main className="content" id="main" ref={mainRef} tabIndex={-1}>
+          {/* every page draws again the moment the person changes their format */}
+          <FormatScope>
+            {() => (
+              <>
+                {page === 'home' && <HomePage />}
+                {page === 'todo' && <TodoPage tab={sub} />}
+                {page === 'leads' && <LeadsPage tab={sub} />}
+                {page === 'approvals' && <ApprovalsPage />}
+                {page === 'activity' && <ActivityPage />}
+                {page === 'warmup' && <WarmupPage />}
+                {page === 'mail' && <MailPage />}
+                {page === 'followups' && <FollowupsPage />}
+                {page === 'tasks' && <TasksPage />}
+                {page === 'whatsapp' && <WhatsAppPage sub={sub} />}
+                {page === 'calls' && <CallsPage sub={sub} />}
+                {page === 'integrations' && <IntegrationsPage sub={sub} />}
+                {page === 'conversations' && <ConversationsPage />}
+                {page === 'replies' && <RepliesPage />}
+                {page === 'triggers' && <TriggersPage />}
+                {page === 'notifications' && <NotificationsPage />}
+                {page === 'assistant' && <ChatPage />}
+                {page === 'settings' && <SettingsPage section={sub} />}
+              </>
             )}
-            <main className="content" id="main" ref={mainRef} tabIndex={-1}>
-              {/* every page draws again the moment the person changes their format */}
-              <FormatScope>
-                {() => (
-                  <>
-                    {page === 'home' && <HomePage />}
-                    {page === 'todo' && <TodoPage tab={sub} />}
-                    {page === 'leads' && <LeadsPage tab={sub} />}
-                    {page === 'approvals' && <ApprovalsPage />}
-                    {page === 'activity' && <ActivityPage />}
-                    {page === 'warmup' && <WarmupPage />}
-                    {page === 'mail' && <MailPage />}
-                    {page === 'followups' && <FollowupsPage />}
-                    {page === 'tasks' && <TasksPage />}
-                    {page === 'whatsapp' && <WhatsAppPage sub={sub} />}
-                    {page === 'calls' && <CallsPage sub={sub} />}
-                    {page === 'integrations' && <IntegrationsPage sub={sub} />}
-                    {page === 'conversations' && <ConversationsPage />}
-                    {page === 'replies' && <RepliesPage />}
-                    {page === 'triggers' && <TriggersPage />}
-                    {page === 'notifications' && <NotificationsPage />}
-                    {page === 'assistant' && <ChatPage />}
-                    {page === 'settings' && <SettingsPage section={sub} />}
-                  </>
-                )}
-              </FormatScope>
-            </main>
-          </div>
-        </div>
-        {page !== 'assistant' && <RightRail />}
+          </FormatScope>
+        </main>
       </div>
       {page !== 'assistant' && <GuideWidget />}
       {!inside && <Tutor />}
