@@ -165,7 +165,6 @@ export function HomePage() {
     <div className="page">
       <PageHeader
         title={greeting()}
-        subtitle="Here's what your sales assistant has been doing, and what needs you."
         actions={<CycleButton />}
       />
 
