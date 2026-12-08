@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { promptConfigure, SetupPromptCard } from '../components/ConfigGate';
 import { EmptyState, LoadError, Skeleton, toast } from '../components/feedback';
 import { Chip, Field, PageHeader, Toggle } from '../components/ui';
 import {
@@ -57,8 +58,12 @@ const DISPOSITIONS = [
   'Not a Fit',
 ];
 
-export function CallsPage() {
-  const [tab, setTab] = useState<'dialer' | 'setup'>('dialer');
+export function CallsPage({ sub = '' }: { sub?: string }) {
+  const [tab, setTab] = useState<'dialer' | 'setup'>(sub === 'setup' ? 'setup' : 'dialer');
+
+  useEffect(() => {
+    setTab(sub === 'setup' ? 'setup' : 'dialer');
+  }, [sub]);
   const [version, setVersion] = useState(0);
   const [selectedProvider, setSelectedProvider] = useState<CallingProviderId>('asterisk_freepbx');
   const [selectedLeadId, setSelectedLeadId] = useState('');
@@ -114,7 +119,7 @@ export function CallsPage() {
   const isUkDial = dialInput.replace(/[^\d+]/g, '').startsWith('+44');
   const ukAiBlocked = isUkDial && (aiVoiceEngine === 'pipecat' || aiVoiceEngine === 'livekit');
 
-  const handleStartCall = async () => {
+  const executeOriginate = async () => {
     setBusy(true);
     const res = await originateCall({
       leadId: selectedLeadId ? Number(selectedLeadId) : null,
@@ -133,7 +138,26 @@ export function CallsPage() {
     }
     setActiveCallId(res.data.id);
     setVersion((v) => v + 1);
-    toast.success(`Call ${res.data.status === 'ringing' ? 'originated via PBX/Carrier' : 'queued'} (${res.data.toNumber}).`);
+    toast.success(`Call ${res.data.status === 'ringing' ? 'originated via PBX/Carrier' : 'logged manually'} (${res.data.toNumber}).`);
+  };
+
+  const handleStartCall = () => {
+    if (!activePbxConn) {
+      const provName = PROVIDERS.find((p) => p.id === selectedProvider)?.name || 'Calling provider';
+      promptConfigure({
+        title: `${provName} is not configured yet`,
+        description: 'Connect your Asterisk 22 + FreePBX 17 server or SIP/PSTN carrier (Exotel, Vobiz, Telnyx, Plivo) to ring phones directly from WarmPulse.',
+        ctaLabel: 'Configure calling now →',
+        onConfigure: () => {
+          setSetupProvider(selectedProvider);
+          navigate('calls', 'setup');
+        },
+        secondaryLabel: 'Log manual call without PBX',
+        onSecondary: () => void executeOriginate(),
+      });
+      return;
+    }
+    void executeOriginate();
   };
 
   const handleLogDisposition = async () => {
@@ -255,12 +279,16 @@ export function CallsPage() {
             <button
               type="button"
               className={`btn btn-sm${tab === 'setup' ? ' btn-primary' : ''}`}
-              onClick={() => setTab(tab === 'setup' ? 'dialer' : 'setup')}
+              onClick={() => navigate('calls', tab === 'setup' ? '' : 'setup')}
             >
               {tab === 'setup' ? 'Back to Dialer' : 'Configure Calling'}
             </button>
-            <button type="button" className="btn btn-sm btn-ghost" onClick={() => navigate('integrations')}>
-              All Integrations
+            <button
+              type="button"
+              className="btn btn-sm btn-ghost"
+              onClick={() => navigate('integrations', 'crms')}
+            >
+              {twentyConn ? 'Twenty CRM Active' : 'Setup Twenty CRM →'}
             </button>
           </div>
         }
@@ -270,18 +298,30 @@ export function CallsPage() {
         <button
           type="button"
           className={`subtab${tab === 'dialer' ? ' active' : ''}`}
-          onClick={() => setTab('dialer')}
+          onClick={() => navigate('calls')}
         >
           Dialer &amp; Call Log ({fmtNumber(calls.data?.length ?? 0)})
         </button>
         <button
           type="button"
           className={`subtab${tab === 'setup' ? ' active' : ''}`}
-          onClick={() => setTab('setup')}
+          onClick={() => navigate('calls', 'setup')}
         >
           Calling Setup &amp; Webhooks ({fmtNumber(callingConns.length)})
         </button>
       </nav>
+
+      {tab === 'dialer' && !activePbxConn && (
+        <SetupPromptCard
+          title={`${PROVIDERS.find((p) => p.id === selectedProvider)?.name || 'Calling provider'} is not configured`}
+          description="Set up your PBX or PSTN/SIP carrier credentials so calls ring live instead of staying in manual queue mode."
+          ctaLabel="Configure provider →"
+          onConfigure={() => {
+            setSetupProvider(selectedProvider);
+            navigate('calls', 'setup');
+          }}
+        />
+      )}
 
       {tab === 'setup' ? (
         <div className="crm-split-grid">
@@ -735,9 +775,9 @@ export function CallsPage() {
                   type="button"
                   className="btn btn-primary"
                   disabled={busy || ukAiBlocked || !recordingNotice}
-                  onClick={() => void handleStartCall()}
+                  onClick={handleStartCall}
                 >
-                  {busy ? 'Dialing…' : activePbxConn ? 'Originate via PBX / Carrier' : 'Queue & Log Call'}
+                  {busy ? 'Dialing…' : activePbxConn ? 'Originate via PBX / Carrier' : 'Configure & Start Call'}
                 </button>
                 <a className="btn" href={`tel:${dialInput.replace(/[^\d+]/g, '')}`}>
                   Open tel: Dialer

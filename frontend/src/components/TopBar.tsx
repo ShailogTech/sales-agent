@@ -1,38 +1,32 @@
 import { useEffect, useRef, useState } from 'react';
-import { motion } from 'motion/react';
 import { AutopilotPill } from './AutopilotPill';
+import { promptConfigure } from './ConfigGate';
 import { getNotifications, markNotificationRead } from '../lib/api';
 import { fmtNumber } from '../lib/format';
-import { moduleForPage, navigate, navigateModule } from '../lib/router';
-import { leadFetchBlock, searchCooldownOf, useWorkspaceStatus, waitWords } from '../lib/status';
-import type { ModuleKey, PageKey, WorkspaceNotificationItem } from '../lib/types';
+import { navigate } from '../lib/router';
+import { leadFetchBlock, leadFetchFixSection, searchCooldownOf, useWorkspaceStatus, waitWords } from '../lib/status';
+import type { PageKey, WorkspaceNotificationItem } from '../lib/types';
 
 const TITLES: Record<PageKey, string> = {
   home: 'Home',
   todo: 'Approvals',
-  leads: 'Leads',
+  leads: 'Leads & Deals',
   approvals: 'Approvals',
-  activity: 'Activity',
+  activity: 'Reports & Activity',
   warmup: 'Warmup',
   mail: 'Mailbox',
   followups: 'Follow-ups & Sequences',
   tasks: 'Tasks',
   whatsapp: 'WhatsApp (OpenWA)',
-  calls: 'Call Integration',
+  calls: 'Call Center',
   integrations: 'LinkedIn & Integrations',
   conversations: 'Conversations',
-  replies: 'Replies',
+  replies: 'Inbox & Replies',
   triggers: 'Triggers & Rules',
   notifications: 'Notifications',
   assistant: 'Assistant',
   settings: 'Settings',
 };
-
-const MODULES: { key: ModuleKey; label: string; shortLabel: string }[] = [
-  { key: 'leads', label: 'Find Customers', shortLabel: 'Find' },
-  { key: 'sales', label: 'Reach Out', shortLabel: 'Outreach' },
-  { key: 'process', label: 'Replies & Rules', shortLabel: 'Replies' },
-];
 
 interface NotificationItem {
   key: string;
@@ -219,7 +213,6 @@ export function TopBar({
   page,
   onMenu,
   demo,
-  onBackToHome,
 }: {
   page: PageKey;
   onMenu: () => void;
@@ -231,7 +224,6 @@ export function TopBar({
   const gate = leadFetchBlock(pipeline);
   const cooldown = searchCooldownOf(pipeline);
   const waitHint = cooldown && !running ? waitWords(cooldown.inMinutes) : '';
-  const activeModule = moduleForPage(page);
 
   return (
     <header className="topbar">
@@ -244,35 +236,25 @@ export function TopBar({
         <div className="topbar-title" title={TITLES[page]}>{TITLES[page]}</div>
       </div>
 
-      {/* 3-Module Top Switcher: Find Customers · Reach Out · Replies & Rules */}
-      <nav className="module-switcher" aria-label="Automation modules">
-        {MODULES.map((m) => {
-          const isCurrent = activeModule === m.key;
-          return (
-            <button
-              key={m.key}
-              type="button"
-              className={`module-switch-btn${isCurrent ? ' is-active' : ''}`}
-              aria-current={isCurrent ? 'true' : undefined}
-              onClick={() => navigateModule(m.key)}
-            >
-              {isCurrent && (
-                <motion.span
-                  layoutId="topModuleActivePill"
-                  className="module-switch-bg"
-                  transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-                />
-              )}
-              <span className="module-switch-full">{m.label}</span>
-              <span className="module-switch-short">{m.shortLabel}</span>
-            </button>
-          );
-        })}
-      </nav>
-
       <div className="topbar-actions">
         <AutopilotPill demo={demo} compact />
         <NotificationBell />
+        {gate && !demo && (
+          <button
+            type="button"
+            className="btn btn-sm v30-cfg-pill"
+            onClick={() =>
+              promptConfigure({
+                title: 'Configure lead search first',
+                description: gate.message,
+                ctaLabel: 'Open setup now',
+                onConfigure: () => navigate('settings', leadFetchFixSection(gate)),
+              })
+            }
+          >
+            Configure search →
+          </button>
+        )}
         <button
           className="btn btn-primary btn-sm topbar-run"
           onClick={() => void startCycle()}

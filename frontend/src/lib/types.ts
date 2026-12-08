@@ -44,6 +44,7 @@ export type LeadsTab = 'all' | 'board' | 'reports';
 export type SettingsSection =
   | 'followups'
   | 'whatsapp'
+  | 'calls'
   | 'business'
   | 'targeting'
   | 'email'
@@ -91,6 +92,8 @@ export interface Lead {
   contactEmail: string; // scraped from their site ('' when none found)
   contactPhone?: string; // scraped from their site (missing when none found)
   linkedinUrl?: string; // LinkedIn company or decision-maker URL
+  twentyCompanyId?: string;
+  twentyPersonId?: string;
   findings: Finding[]; // website flaws + improvement recommendations
   description: string; // AI (Gemini) summary of what the company does — read from its site
 }

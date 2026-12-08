@@ -9,6 +9,7 @@ import { AnimatedList } from './AnimatedList';
 import { DraftModal } from './DraftModal';
 import { DraftStatusChip, approveOutcome, isUnsent, isValidEmail, sendTimeLabel } from './draftUtils';
 import { Banner, EmptyState, LoadError, Skeleton, StaleNotice, toast } from './feedback';
+import { promptConfigure } from './ConfigGate';
 import { IconCheck } from './icons';
 import { Chip } from './ui';
 
@@ -47,7 +48,7 @@ export function ApprovalQueue({ limit }: { limit?: number }) {
     void status.refresh();
   };
 
-  const approveOne = async (d: EmailDraft) => {
+  const runApproveOne = async (d: EmailDraft) => {
     if (bulk) return;
     setBusyId(d.id);
     const res = d.status === 'Failed' ? await sendDraft(d.id) : await approveDraft(d.id);
@@ -61,6 +62,21 @@ export function ApprovalQueue({ limit }: { limit?: number }) {
     if (!res.ok) return toast.error(`${d.company}: ${res.error}`);
     const out = approveOutcome(res.data, !smtpMissing);
     toast[out.tone](out.text);
+  };
+
+  const approveOne = (d: EmailDraft) => {
+    if (smtpMissing) {
+      promptConfigure({
+        title: 'Outbound email mailbox is not configured',
+        description: 'Connect your Gmail, Google Workspace, Microsoft 365, or SMTP mailbox first so approved emails are actually delivered.',
+        ctaLabel: 'Connect email now →',
+        onConfigure: () => navigate('settings', 'email'),
+        secondaryLabel: 'Approve without mailbox',
+        onSecondary: () => void runApproveOne(d),
+      });
+      return;
+    }
+    void runApproveOne(d);
   };
 
   // no opening the review window mid-bulk: its Approve would race the bulk run
@@ -166,7 +182,24 @@ export function ApprovalQueue({ limit }: { limit?: number }) {
                   Sending {fmtNumber(bulk.done)} of {fmtNumber(bulk.total)}…
                 </span>
               ) : (
-                <button className="btn btn-primary btn-sm" disabled={sendable.length === 0} onClick={() => void approveSelected()}>
+                <button
+                  className="btn btn-primary btn-sm"
+                  disabled={sendable.length === 0}
+                  onClick={() => {
+                    if (smtpMissing) {
+                      promptConfigure({
+                        title: 'Outbound email mailbox is not configured',
+                        description: 'Connect your Gmail, Google Workspace, Microsoft 365, or SMTP mailbox so these approved emails can be delivered.',
+                        ctaLabel: 'Connect email now →',
+                        onConfigure: () => navigate('settings', 'email'),
+                        secondaryLabel: 'Approve without mailbox',
+                        onSecondary: () => void approveSelected(),
+                      });
+                      return;
+                    }
+                    void approveSelected();
+                  }}
+                >
                   Approve &amp; send {sendable.length ? fmtNumber(sendable.length) : ''}
                 </button>
               )}

@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
+import { promptConfigure, SetupPromptCard } from '../components/ConfigGate';
 import { EmptyState, LoadError, Skeleton, toast } from '../components/feedback';
 import { Chip, Field, PageHeader, Toggle } from '../components/ui';
+import { navigate } from '../lib/router';
 import {
   actOnWhatsApp,
   createWhatsAppDraft,
@@ -20,8 +22,18 @@ import {
 import { fmtDateTime, fmtNumber } from '../lib/format';
 import { useAsync } from '../lib/hooks';
 
-export function WhatsAppPage() {
-  const [tab, setTab] = useState<'queue' | 'templates' | 'connection'>('queue');
+export function WhatsAppPage({ sub = '' }: { sub?: string }) {
+  const [tab, setTab] = useState<'queue' | 'templates' | 'connection'>(
+    sub === 'connection' ? 'connection' : sub === 'templates' ? 'templates' : 'queue',
+  );
+
+  useEffect(() => {
+    if (sub === 'connection' || sub === 'templates' || sub === 'queue') {
+      setTab(sub);
+    } else if (!sub) {
+      setTab('queue');
+    }
+  }, [sub]);
   const [version, setVersion] = useState(0);
   const [msgStatusFilter, setMsgStatusFilter] = useState<string>('');
 
@@ -119,6 +131,17 @@ export function WhatsAppPage() {
   };
 
   const handleCompose = async (approveNow: boolean) => {
+    if (approveNow && (!settings.data?.whatsapp.enabled || !status.data?.connected)) {
+      promptConfigure({
+        title: !settings.data?.whatsapp.enabled
+          ? 'WhatsApp sending is disabled'
+          : 'WhatsApp is not paired via QR yet',
+        description: 'Enable in-site OpenWA WhatsApp and scan the QR code from your phone before approving live outbound messages.',
+        ctaLabel: 'Open WhatsApp setup →',
+        onConfigure: () => navigate('whatsapp', 'connection'),
+      });
+      return;
+    }
     const selectedLead = (leads.data ?? []).find((l) => String(l.id) === composeLeadId);
     const phone = composePhone.trim() || selectedLead?.contactPhone || '';
     if (!phone) return toast.error('Select a lead with a phone number or enter one.');
@@ -139,6 +162,17 @@ export function WhatsAppPage() {
   };
 
   const handleMsgAction = async (id: number, action: 'approve' | 'reject') => {
+    if (action === 'approve' && (!settings.data?.whatsapp.enabled || !status.data?.connected)) {
+      promptConfigure({
+        title: !settings.data?.whatsapp.enabled
+          ? 'Enable WhatsApp before approving'
+          : 'Pair your WhatsApp QR session first',
+        description: 'Open the WhatsApp Connection tab to turn on OpenWA and pair your phone so approved messages deliver immediately.',
+        ctaLabel: 'Configure WhatsApp →',
+        onConfigure: () => navigate('whatsapp', 'connection'),
+      });
+      return;
+    }
     const res = await actOnWhatsApp(id, action);
     if (!res.ok) return toast.error(res.error);
     toast.success(action === 'approve' ? 'Queued for paced WhatsApp delivery.' : 'Message rejected.');
@@ -189,6 +223,15 @@ export function WhatsAppPage() {
         }
       />
 
+      {tab !== 'connection' && settings.data && (!settings.data.whatsapp.enabled || !st?.connected) && (
+        <SetupPromptCard
+          title={!settings.data.whatsapp.enabled ? 'WhatsApp outreach is turned off' : 'WhatsApp phone session is not paired yet'}
+          description="Enable OpenWA and scan the QR code once to send and receive multi-channel WhatsApp messages."
+          ctaLabel="Configure WhatsApp →"
+          onConfigure={() => navigate('whatsapp', 'connection')}
+        />
+      )}
+
       {/* Live OpenWA Connection Banner */}
       <section className="panel crm-wa-banner">
         <div className="crm-card-row">
@@ -207,7 +250,7 @@ export function WhatsAppPage() {
           )}
         </div>
         <div className="crm-card-row">
-          <button type="button" className="btn btn-sm" onClick={() => setTab('connection')}>
+          <button type="button" className="btn btn-sm" onClick={() => navigate('whatsapp', 'connection')}>
             Pair QR / Settings
           </button>
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => setVersion((v) => v + 1)}>

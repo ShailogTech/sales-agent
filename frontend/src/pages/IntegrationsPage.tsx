@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { EmptyState, LoadError, Skeleton, toast } from '../components/feedback';
 import { Chip, Field, PageHeader, Toggle } from '../components/ui';
+import { navigate } from '../lib/router';
 import {
   createIntegration,
   deleteIntegration,
@@ -165,11 +166,28 @@ const PROVIDER_META: Record<
   },
 };
 
-export function IntegrationsPage() {
-  const [tab, setTab] = useState<HubTab>('linkedin');
+const VALID_HUB_TABS = new Set<HubTab>(['linkedin', 'calendars', 'webhooks', 'crms', 'sheets', 'calls']);
+const DEFAULT_PROVIDER_FOR_TAB: Record<HubTab, IntegrationProvider> = {
+  linkedin: 'linkedin',
+  calendars: 'calendly',
+  webhooks: 'activepieces',
+  crms: 'twenty_crm',
+  sheets: 'google_sheets',
+  calls: 'asterisk_freepbx',
+};
+
+export function IntegrationsPage({ sub = '' }: { sub?: string }) {
+  const initialTab: HubTab = VALID_HUB_TABS.has(sub as HubTab) ? (sub as HubTab) : 'linkedin';
+  const [tab, setTab] = useState<HubTab>(initialTab);
   const [version, setVersion] = useState(0);
 
-  const [provider, setProvider] = useState<IntegrationProvider>('linkedin');
+  const [provider, setProvider] = useState<IntegrationProvider>(DEFAULT_PROVIDER_FOR_TAB[initialTab]);
+
+  useEffect(() => {
+    const next: HubTab = VALID_HUB_TABS.has(sub as HubTab) ? (sub as HubTab) : 'linkedin';
+    setTab(next);
+    setProvider(DEFAULT_PROVIDER_FOR_TAB[next]);
+  }, [sub]);
   const [connName, setConnName] = useState('');
   const [targetUrl, setTargetUrl] = useState('');
   const [apiKey, setApiKey] = useState('');
@@ -191,18 +209,11 @@ export function IntegrationsPage() {
 
   const switchTab = (next: HubTab) => {
     setTab(next);
-    const defaultProv: Record<HubTab, IntegrationProvider> = {
-      linkedin: 'linkedin',
-      calendars: 'calendly',
-      webhooks: 'slack',
-      crms: 'twenty_crm',
-      sheets: 'google_sheets',
-      calls: 'asterisk_freepbx',
-    };
-    setProvider(defaultProv[next]);
+    setProvider(DEFAULT_PROVIDER_FOR_TAB[next]);
     setConnName('');
     setTargetUrl('');
     setApiKey('');
+    navigate('integrations', next);
   };
 
   const handleAddConnection = async () => {
