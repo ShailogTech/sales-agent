@@ -38,7 +38,7 @@ export function useGsapScrollReveal(containerRef: RefObject<HTMLElement | null>,
       });
 
       const grids = gsap.utils.toArray<HTMLElement>(
-        '.mk-grid-2, .mk-grid-3, .mk-grid-4, .mk-offers, .cards',
+        '.mk-grid-2, .mk-grid-3, .mk-grid-4, .mk-offers, .cards, .stat-grid, .bento-grid',
         root
       );
       grids.forEach((grid) => {
@@ -48,22 +48,41 @@ export function useGsapScrollReveal(containerRef: RefObject<HTMLElement | null>,
         if (!items.length) return;
         gsap.fromTo(
           items,
-          { y: 28, opacity: 0 },
+          { y: 20, opacity: 0 },
           {
             y: 0,
             opacity: 1,
-            duration: 0.62,
-            stagger: 0.1,
+            duration: 0.5,
+            stagger: 0.06,
             ease: 'power3.out',
             clearProps: 'transform',
             scrollTrigger: {
               trigger: grid,
-              start: 'top 88%',
-              toggleActions: 'play none none reverse',
+              start: 'top 92%',
+              toggleActions: 'play none none none',
             },
           }
         );
       });
+
+      const dashPanels = gsap.utils.toArray<HTMLElement>(
+        '.panel, .status-hero, .magic-bento__card',
+        root
+      );
+      if (dashPanels.length) {
+        gsap.fromTo(
+          dashPanels,
+          { y: 18, opacity: 0 },
+          {
+            y: 0,
+            opacity: 1,
+            duration: 0.48,
+            stagger: 0.05,
+            ease: 'power2.out',
+            clearProps: 'transform',
+          }
+        );
+      }
     }, root);
 
     return () => ctx.revert();

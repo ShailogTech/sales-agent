@@ -11,24 +11,24 @@
    ================================================================ */
 
 :root {
-  /* warm light frosted canvas & panels */
-  --bg: #fffaf5;
-  --panel: rgba(255, 255, 255, 0.86);
-  --panel-2: #f8f5f0;
-  --glass-surface: linear-gradient(180deg, rgba(255, 255, 255, 0.94) 0%, rgba(255, 250, 245, 0.86) 100%);
-  --glass-popover: rgba(255, 255, 255, 0.96);
-  --glass-rim: inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  /* clean minimalist light-gray canvas & pure white cards (video-inspired) */
+  --bg: #f4f4f2;
+  --panel: #ffffff;
+  --panel-2: #f7f7f5;
+  --glass-surface: #ffffff;
+  --glass-popover: rgba(255, 255, 255, 0.98);
+  --glass-rim: inset 0 1px 0 rgba(255, 255, 255, 1);
   --input-bg: #ffffff;
-  --input-border: #d9d3c9;
+  --input-border: #e2e2de;
 
   /* text on light canvas — crisp black */
   --text: #111111;
-  --text-2: #33302c;
-  --text-3: #524d46;
+  --text-2: #4b4b48;
+  --text-3: #6e6e6a;
 
   /* borders */
-  --border: #e3dfd7;
-  --border-soft: #edeae3;
+  --border: rgba(17, 17, 17, 0.08);
+  --border-soft: rgba(17, 17, 17, 0.05);
 
   /* accent — WarmPulse orange */
   --accent: #f97316;
@@ -108,63 +108,23 @@ html {
   scroll-behavior: smooth;
 }
 
-/* Top-left logo boom splash on dashboard entry */
-.dash-splash {
+/* Dark backdrop visible outside the expanding top-left circular portal during reveal */
+.dash-reveal-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 9999;
+  z-index: 0;
+  background: radial-gradient(circle at 50% 45%, #26332c 0%, #141a17 100%);
   pointer-events: none;
-  background: rgba(255, 250, 245, 0.94);
-  backdrop-filter: blur(8px);
-  overflow: hidden;
 }
 
-.dash-splash-logo {
-  position: absolute;
-  top: 26px;
-  left: 26px;
-  width: 64px;
-  height: 64px;
-  border-radius: 18px;
-  background: #ffffff;
-  border: 2px solid #f97316;
-  box-shadow: 0 14px 36px -6px rgba(249, 115, 22, 0.45);
-  display: grid;
-  place-items: center;
-  z-index: 3;
-}
-
-.dash-splash-logo img {
-  width: 38px;
-  height: 38px;
-  display: block;
-}
-
-.dash-splash-ring {
-  position: absolute;
-  top: 26px;
-  left: 26px;
-  width: 64px;
-  height: 64px;
-  border-radius: 50%;
-  border: 3px solid #f97316;
-  z-index: 2;
-}
-
-.dash-splash-ring-2 {
-  border-color: #fb923c;
-  border-width: 2px;
-}
-
-.dash-splash-burst {
-  position: absolute;
-  top: 26px;
-  left: 26px;
-  width: 90px;
-  height: 90px;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(249, 115, 22, 0.42) 0%, rgba(251, 146, 60, 0.18) 55%, transparent 75%);
+.app-shell {
+  position: relative;
   z-index: 1;
+  background: #f4f4f2;
+}
+
+.app-shell .glass-backdrop {
+  background: #f4f4f2;
 }
 
 html,
