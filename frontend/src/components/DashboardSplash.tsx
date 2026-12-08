@@ -22,18 +22,24 @@ export function DashboardSplash({ shellRef }: { shellRef: RefObject<HTMLDivEleme
       return;
     }
 
+    const finish = () => {
+      gsap.set(shell, { clearProps: 'clipPath' });
+      setDone(true);
+    };
+
+    // Hard safety net: never leave the dashboard hidden or clipped past 1.8s
+    const safety = window.setTimeout(finish, 1800);
+
     const ctx = gsap.context(() => {
-      // Keep shell hidden inside a tiny top-left point until the logo arrives there
       gsap.set(shell, { clipPath: 'circle(0px at 54px 52px)' });
 
       const tl = gsap.timeline({
         onComplete: () => {
-          gsap.set(shell, { clearProps: 'clipPath' });
-          setDone(true);
+          window.clearTimeout(safety);
+          finish();
         },
       });
 
-      // 1) Pop the WarmPulse logo in at the center of the viewport
       tl.fromTo(
         logo,
         {
@@ -47,29 +53,27 @@ export function DashboardSplash({ shellRef }: { shellRef: RefObject<HTMLDivEleme
         {
           scale: 1.12,
           opacity: 1,
-          duration: 0.36,
+          duration: 0.32,
           ease: 'back.out(2)',
         }
       )
         .to(logo, {
           scale: 1,
-          duration: 0.16,
+          duration: 0.14,
           ease: 'power2.out',
         })
-        // 2) Smoothly glide from center to the top-left corner
         .to(logo, {
           left: '54px',
           top: '52px',
           scale: 0.72,
-          duration: 0.48,
+          duration: 0.42,
           ease: 'power3.inOut',
         })
-        // 3) Expand the circular portal from the top-left corner to reveal the dashboard
         .to(
           shell,
           {
             clipPath: 'circle(155% at 54px 52px)',
-            duration: 0.82,
+            duration: 0.72,
             ease: 'power3.inOut',
           },
           '-=0.06'
@@ -79,14 +83,18 @@ export function DashboardSplash({ shellRef }: { shellRef: RefObject<HTMLDivEleme
           {
             opacity: 0,
             scale: 0.6,
-            duration: 0.25,
+            duration: 0.22,
             ease: 'power2.out',
           },
           '<'
         );
     });
 
-    return () => ctx.revert();
+    return () => {
+      window.clearTimeout(safety);
+      gsap.set(shell, { clearProps: 'clipPath' });
+      ctx.revert();
+    };
   }, [shellRef]);
 
   if (done) return null;
