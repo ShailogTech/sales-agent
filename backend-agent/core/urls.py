@@ -118,6 +118,10 @@ urlpatterns = [
     path('whatsapp/templates/<int:tpl_id>/', vs.whatsapp_template_detail, name='whatsapp-template-detail'),
     path('whatsapp/test/', vs.whatsapp_test, name='whatsapp-test'),
     path('whatsapp/opt_out/', vs.whatsapp_opt_out, name='whatsapp-opt-out'),
+    # WhatsApp chats — the linked phone's own inbox (read + reply, admins only)
+    path('whatsapp/chats/', vs.whatsapp_chats, name='whatsapp-chats'),
+    path('whatsapp/chats/messages/', vs.whatsapp_chat_messages, name='whatsapp-chat-messages'),
+    path('whatsapp/chats/reply/', vs.whatsapp_chat_reply, name='whatsapp-chat-reply'),
     # Process Automation & Sales Integrations
     path('conversations/', vc.conversations_list, name='conversations'),
     path('conversations/<int:lead_id>/', vc.conversation_detail, name='conversation-detail'),

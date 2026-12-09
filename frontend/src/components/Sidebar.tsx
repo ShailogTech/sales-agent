@@ -51,6 +51,7 @@ const MODULE_NAV: Record<ModuleKey, NavEntry[]> = {
     { key: 'followups', label: 'Follow-ups', icon: IconBranch },
     { key: 'tasks', label: 'Tasks', icon: IconCheck },
     { key: 'whatsapp', label: 'WhatsApp', icon: IconSend },
+    { key: 'chats', label: 'Chats', icon: IconChat },
     { key: 'integrations', label: 'LinkedIn & Apps', icon: IconPlug },
   ],
   process: [

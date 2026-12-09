@@ -22,6 +22,10 @@ import {
 import { fmtDateTime, fmtNumber } from '../lib/format';
 import { useAsync } from '../lib/hooks';
 
+/** The session states that mean "paired" — the same words the WhatsApp
+ *  service's own status check reads (core/whatsapp.py). */
+const QR_CONNECTED_STATES = new Set(['ready', 'connected', 'authenticated']);
+
 export function WhatsAppPage({ sub = '' }: { sub?: string }) {
   const [tab, setTab] = useState<'queue' | 'templates' | 'connection'>(
     sub === 'connection' ? 'connection' : sub === 'templates' ? 'templates' : 'queue',
@@ -99,6 +103,14 @@ export function WhatsAppPage({ sub = '' }: { sub?: string }) {
     setQrLoading(true);
     try {
       const res = await getWhatsAppQr();
+      // the QR payload carries the session state: already paired means there is
+      // nothing to scan — say so instead of drawing an empty box
+      if (typeof res.status === 'string' && QR_CONNECTED_STATES.has(res.status.toLowerCase())) {
+        setQrData('');
+        setVersion((v) => v + 1);
+        toast.success('Your WhatsApp is already connected.');
+        return;
+      }
       if (res.error) toast.error(res.error);
       setQrData(res.qr || '');
     } catch {

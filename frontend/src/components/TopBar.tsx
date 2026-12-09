@@ -18,6 +18,7 @@ const TITLES: Record<PageKey, string> = {
   followups: 'Follow-ups',
   tasks: 'Tasks',
   whatsapp: 'WhatsApp',
+  chats: 'Chats',
   integrations: 'LinkedIn & Apps',
   conversations: 'Conversations',
   replies: 'Replies',

@@ -50,6 +50,8 @@ import type {
   TaskChannel,
   TaskPriority,
   WhatsAppMessage,
+  WhatsAppChatSummary,
+  WhatsAppChatThread,
   WhatsAppStatus,
   WhatsAppTemplate,
   WorkspaceNotificationItem,
@@ -672,7 +674,7 @@ export async function getWhatsAppStatus(probe = false): Promise<WhatsAppStatus> 
   return request<WhatsAppStatus>(`/whatsapp/status/${probe ? '?probe=1' : ''}`, undefined, 20_000);
 }
 
-export async function getWhatsAppQr(): Promise<{ qr: string; error: string }> {
+export async function getWhatsAppQr(): Promise<{ qr: string; error: string; status?: string }> {
   if (await inDemo()) return { qr: '', error: DEMO_ONLY };
   return request('/whatsapp/qr/', undefined, 20_000);
 }
@@ -708,6 +710,27 @@ export async function testWhatsApp(to: string): Promise<Result<{ ok: boolean; to
 export async function optOutWhatsApp(body: { leadId?: number; phone?: string }): Promise<Result<{ ok: boolean; phone: string }>> {
   if (await inDemo()) return demoFail();
   return attempt(() => request('/whatsapp/opt_out/', post(body)));
+}
+
+/* ---- Chats — read + reply in the live chats of the phone linked on the
+ * WhatsApp page (owner/admin only; members are turned away with a 403). ---- */
+
+export async function getWhatsAppChats(): Promise<WhatsAppChatSummary[]> {
+  if (await inDemo()) return [];
+  const data = await request<{ chats?: WhatsAppChatSummary[] }>('/whatsapp/chats/', undefined, 20_000);
+  return data.chats ?? [];
+}
+
+export async function getWhatsAppChatMessages(chatId: string, count = 100): Promise<WhatsAppChatThread> {
+  if (await inDemo()) return { chatId, name: chatId, messages: [] };
+  // URLSearchParams percent-encodes the chatId (a JID with + and @) for the query string
+  const params = new URLSearchParams({ chatId, count: String(count) });
+  return request<WhatsAppChatThread>(`/whatsapp/chats/messages/?${params.toString()}`, undefined, 20_000);
+}
+
+export async function replyWhatsAppChat(chatId: string, text: string): Promise<Result<{ ok: boolean }>> {
+  if (await inDemo()) return demoFail();
+  return attempt(() => request<{ ok: boolean }>('/whatsapp/chats/reply/', post({ chatId, text }), 20_000));
 }
 
 /* ---------------- Sales & Process Automation (Integrations, Triggers, Conversations, Notifications) ---------------- */

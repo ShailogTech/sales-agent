@@ -855,6 +855,32 @@ The shared bridge secret must be **32+ chars** and identical on both backends
   localStorage; TTL 12 h): `warmupApi.getWarmupToken` pre-refreshes a token
   older than 11 h instead of letting the first call 401 in the console and
   relying on the single retry (the benign console noise the owner reported).
+- **WhatsApp Chats page** (2026-12-09; owner's answers: ALL chats on the linked
+  phone, list + open threads, replies allowed, separate page): Reach Out →
+  **Chats** (`/chats`, `ChatsPage.tsx`, sidebar entry after WhatsApp,
+  owners/admins — members get the access-denied state). Baileys 6.7 has NO
+  message store, so the gateway builds one: `server.mjs` captures
+  `messages.upsert` + `messaging-history.set` + `contacts.upsert/update` into a
+  per-session `chats.json` in the auth dir (newest 300 messages per chat, 300
+  chats, 3000 contacts, debounced atomic saves, `messaging-history.set` on each
+  connect merges recent history — older history accumulates across connects,
+  deduped by message id; `@broadcast` excluded; groups and `@lid` included).
+  Routes: `GET /api/sessions/{id}/chats` (newest-first rows with last message),
+  `GET /api/sessions/{id}/chats/messages?chatId=<urlencoded>&count=` (chrono-
+  logical, clamped), and send-text accepts a full `jid` (`@s.whatsapp.net`/
+  `@g.us`/`@lid`) for replies — the digits path is unchanged. Django proxies:
+  `GET /api/whatsapp/chats/`, `GET /api/whatsapp/chats/messages/?chatId=&count=`,
+  `POST /api/whatsapp/chats/reply/` (`{chatId, text}`), all IsWorkspaceAdmin
+  (it is the linked phone's PERSONAL inbox), all 502ing with the SidecarError
+  detail. Frontend: status gate first (not connected → link to the WhatsApp
+  pairing tab), two-pane list + thread (mobile: list full-view, thread slides
+  over), 5 s poll on the open thread, optimistic reply append, search filters
+  locally. The log starts filling from the openwa container's first connect —
+  history sync brings recent messages on each connect, older ones accumulate.
+  `messaging-history.set` shapes verified against the installed baileys 6.7.16
+  types; `messageTimestamp` may be a Long (normalized). Pair-QR while already
+  connected now toasts "Your WhatsApp is already connected." instead of drawing
+  an empty QR box (WhatsAppPage `loadQr` checks the payload's `status`).
 - **Live schema drifts from the model in places the ORM fills silently — raw
   SQL must supply them** (met while removing the duplicate admin, 27 Nov
   2026): `core_platformsession.token_id` on live is a VARCHAR FK to

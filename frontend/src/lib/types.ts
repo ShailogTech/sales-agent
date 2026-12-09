@@ -25,6 +25,7 @@ export type PageKey =
   | 'followups'
   | 'tasks'
   | 'whatsapp'
+  | 'chats'
   | 'integrations'
   | 'conversations'
   | 'replies'
@@ -481,6 +482,32 @@ export interface WhatsAppStatus {
   phone?: string;
   pushName?: string;
   connectedAt?: string;
+}
+
+/** Chats page — one live chat on the linked phone. `ts` values are epoch
+ *  SECONDS (treat anything that is not a number as 0). */
+export interface WhatsAppChatSummary {
+  chatId: string;
+  name: string;
+  lastMessage: { text: string; ts: number; fromMe: boolean } | null;
+  ts: number;
+}
+
+/** One message inside a chat thread. */
+export interface WhatsAppChatMessage {
+  id: string;
+  fromMe: boolean;
+  sender: string;
+  pushname: string;
+  text: string;
+  ts: number;
+}
+
+/** GET /whatsapp/chats/messages/ — the thread the server read for a chat. */
+export interface WhatsAppChatThread {
+  chatId: string;
+  name: string;
+  messages: WhatsAppChatMessage[];
 }
 
 export type IntegrationProvider =

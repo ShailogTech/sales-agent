@@ -292,6 +292,35 @@ def sidecar_send(to, text, s=None):
     return {'ok': True}
 
 
+def sidecar_chats(s=None):
+    """The linked phone's own chat list — the gateway's parsed body
+    ({'chats': [{chatId, name, lastMessage, ts}, …]})."""
+    sid = _session_id(s, ensure=True)
+    if not sid:
+        raise SidecarError('WhatsApp session is not ready yet — try again in a minute.')
+    return _openwa('GET', f'/sessions/{sid}/chats', s)
+
+
+def sidecar_chat_messages(s, chat_id, count=100):
+    """One chat's recent messages ({'chatId', 'name', 'messages': […]}); count 1–500."""
+    sid = _session_id(s, ensure=True)
+    if not sid:
+        raise SidecarError('WhatsApp session is not ready yet — try again in a minute.')
+    return _openwa('GET', f'/sessions/{sid}/chats/messages', s,
+                   params={'chatId': chat_id, 'count': count})
+
+
+def sidecar_reply(s, chat_id, text):
+    """Reply into an existing chat by its full JID — a person (@c.us) or a
+    group (@g.us); the gateway's send-text route takes the jid form."""
+    sid = _session_id(s, ensure=True)
+    if not sid:
+        raise SidecarError('WhatsApp session is not ready yet — try again in a minute.')
+    _openwa('POST', f'/sessions/{sid}/messages/send-text', s,
+            json={'jid': chat_id, 'text': text})
+    return {'ok': True}
+
+
 # ------------------------------------------------------------------
 # Inbound WhatsApp webhook intake (OpenWA -> WarmPulse Conversations & Triggers)
 # ------------------------------------------------------------------

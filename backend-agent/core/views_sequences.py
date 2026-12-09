@@ -300,6 +300,51 @@ def whatsapp_logout(request):
     return Response(whatsapp.sidecar_logout())
 
 
+@api_view(['GET'])
+@permission_classes([IsWorkspaceAdmin])
+def whatsapp_chats(request):
+    """The linked phone's own chat list — the personal inbox, admins only."""
+    try:
+        return Response(whatsapp.sidecar_chats(AppSettings.load()))
+    except whatsapp.SidecarError as exc:
+        return Response({'ok': False, 'detail': str(exc)}, status=502)
+
+
+@api_view(['GET'])
+@permission_classes([IsWorkspaceAdmin])
+def whatsapp_chat_messages(request):
+    """One chat's recent messages (?chatId=…&count=1–500, default 100)."""
+    chat_id = (request.query_params.get('chatId') or '').strip()
+    if not chat_id:
+        return Response({'detail': 'Missing chatId.'}, status=400)
+    try:
+        count = int(request.query_params.get('count') or 100)
+    except (TypeError, ValueError):
+        count = 100
+    count = max(1, min(500, count))
+    try:
+        return Response(whatsapp.sidecar_chat_messages(AppSettings.load(), chat_id, count))
+    except whatsapp.SidecarError as exc:
+        return Response({'ok': False, 'detail': str(exc)}, status=502)
+
+
+@api_view(['POST'])
+@permission_classes([IsWorkspaceAdmin])
+def whatsapp_chat_reply(request):
+    """Reply into an existing chat by its full JID (group @g.us included)."""
+    text = (request.data.get('text') or '').strip()
+    if not text:
+        return Response({'detail': 'Type a message first.'}, status=400)
+    chat_id = (request.data.get('chatId') or '').strip()
+    if not chat_id:
+        return Response({'detail': 'Missing chatId.'}, status=400)
+    try:
+        whatsapp.sidecar_reply(AppSettings.load(), chat_id, text)
+    except whatsapp.SidecarError as exc:
+        return Response({'ok': False, 'detail': str(exc)}, status=502)
+    return Response({'ok': True})
+
+
 @api_view(['GET', 'POST'])
 @permission_classes([IsWorkspaceAdminOrReadOnly])
 def whatsapp_templates(request):
