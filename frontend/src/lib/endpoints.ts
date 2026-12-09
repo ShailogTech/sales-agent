@@ -192,6 +192,23 @@ export async function getLeads(): Promise<Lead[]> {
   return request<Lead[]>('/leads/', undefined, 20_000);
 }
 
+export interface NewLeadInput {
+  company: string;
+  industry?: string;
+  website?: string;
+  contactEmail?: string;
+  contactPhone?: string;
+  state?: string;
+  country?: string;
+}
+
+/** Add a company by hand (Leads → "Add lead"). The server marks it source
+ *  'Manual' and refuses a company name the workspace already has (400). */
+export async function createLead(body: NewLeadInput): Promise<Result<Lead>> {
+  if (await inDemo()) return demoFail();
+  return attempt(() => request<Lead>('/leads/', post(body)));
+}
+
 
 
 export async function downloadLeadsCsv(): Promise<Result<true>> {

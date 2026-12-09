@@ -454,9 +454,24 @@ class LeadViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         return Lead.objects.all()
 
+    def create(self, request, *args, **kwargs):
+        """Manual create: a duplicate company name (same words, any case or
+        spacing) is a 400 the frontend can show, before anything is written."""
+        company = request.data.get('company') if isinstance(request.data, dict) else None
+        if isinstance(company, str) and company.strip():
+            key = identity.company_key(company)
+            if key and any(identity.company_key(c) == key
+                           for c in Lead.objects.values_list('company', flat=True)):
+                return Response(
+                    {'detail': f'A lead named "{company.strip()}" already exists.'},
+                    status=400)
+        return super().create(request, *args, **kwargs)
+
     def perform_create(self, serializer):
         quota_check(current_workspace(), 'leads')   # billing: manual create counts against the leads quota (402)
-        serializer.save()
+        # the manual identity is the server's: the client cannot talk a lead
+        # into being "found by search" or pre-scored
+        serializer.save(source='Manual', profiled=False, score=0)
 
 
 class PotentialViewSet(viewsets.ModelViewSet):

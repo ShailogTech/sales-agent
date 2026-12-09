@@ -75,6 +75,12 @@ export type {
 } from './warmupTypes';
 
 const TOKEN_KEY = 'warmpulse:wp-token';
+const TOKEN_AT_KEY = 'warmpulse:wp-token-at';
+// the bridge JWT lives 12 h on the Django side; a cached token older than 11 h
+// is refreshed ahead of the call, so the first warmup call after a long pause
+// does not burn one 401 in the console (the single 401 retry below stays as
+// the backstop for a token revoked early)
+const TOKEN_MAX_AGE_MS = 11 * 60 * 60 * 1000;
 let inflight: Promise<{ token: string }> | null = null;
 
 /** What every warmup call answers inside the "enter as user" tab (the server's own words for a refused path). */
@@ -84,8 +90,20 @@ export async function getWarmupToken(): Promise<string> {
   // the token acquisition is the one door to /wp-api: closed here, and the
   // cached bridge token (the admin's own, in shared localStorage) is not even read
   if (isImpersonating()) throw new Error(NOT_INSIDE);
-  const cached = localStorage.getItem(TOKEN_KEY);
-  if (cached) return cached;
+  try {
+    const cached = localStorage.getItem(TOKEN_KEY);
+    const mintedAt = Number(localStorage.getItem(TOKEN_AT_KEY));
+    if (cached && Number.isFinite(mintedAt) && Date.now() - mintedAt <= TOKEN_MAX_AGE_MS) {
+      return cached;
+    }
+    // stale, unreadable mint time or a token from before it was recorded
+    if (cached) {
+      localStorage.removeItem(TOKEN_KEY);
+      localStorage.removeItem(TOKEN_AT_KEY);
+    }
+  } catch {
+    // storage unavailable — mint fresh below
+  }
   if (!inflight) {
     // request() attaches the Django session token; a 401 here expires the
     // session via transport.ts, so the caller lands on the sign-in screen.
@@ -93,14 +111,24 @@ export async function getWarmupToken(): Promise<string> {
       .finally(() => { inflight = null; });
   }
   const { token } = await inflight;
-  localStorage.setItem(TOKEN_KEY, token);
+  try {
+    localStorage.setItem(TOKEN_KEY, token);
+    localStorage.setItem(TOKEN_AT_KEY, String(Date.now()));
+  } catch {
+    // storage unavailable — every call mints fresh (the 401 retry still backstops)
+  }
   return token;
 }
 
 export function clearWarmupToken(): void {
   // inside the impersonated tab this is the admin's own bridge token — leave it
   if (isImpersonating()) return;
-  localStorage.removeItem(TOKEN_KEY);
+  try {
+    localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(TOKEN_AT_KEY);
+  } catch {
+    // storage unavailable — nothing to clear
+  }
 }
 
 async function wpFetch(path: string, init?: RequestInit, retry = true): Promise<Response> {

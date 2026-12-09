@@ -7,8 +7,9 @@ import { FitChip, LeadDrawer } from '../components/LeadDrawer';
 import { ReportPanel } from '../components/ReportPanel';
 import { VoicePill, useVoiceDictation } from '../components/VoicePill';
 import { EmptyState, LoadError, Skeleton, StaleNotice, toast } from '../components/feedback';
-import { PageHeader } from '../components/ui';
-import { downloadLeadsCsv, getDrafts, getLeads, isDemo } from '../lib/api';
+import { Modal } from '../components/overlay';
+import { Field, PageHeader } from '../components/ui';
+import { createLead, downloadLeadsCsv, getDrafts, getLeads, isDemo } from '../lib/api';
 import { fmtNumber } from '../lib/format';
 import { useAsync } from '../lib/hooks';
 import { navigate } from '../lib/router';
@@ -31,6 +32,7 @@ export function LeadsPage({ tab: rawTab }: { tab: string }) {
   const leads = useAsync(getLeads, [status.cycleVersion], { keepStale: true });
   const drafts = useAsync(getDrafts, [status.cycleVersion], { keepStale: true });
   const [open, setOpen] = useState<Lead | null>(null);
+  const [adding, setAdding] = useState(false);
 
   const exportCsv = async () => {
     const res = await downloadLeadsCsv();
@@ -44,6 +46,9 @@ export function LeadsPage({ tab: rawTab }: { tab: string }) {
         subtitle="Every company your assistant has found. Click one to see what it learned."
         actions={
           <>
+            <button className="btn btn-primary" onClick={() => setAdding(true)} disabled={isDemo()}>
+              Add lead
+            </button>
             <button className="btn" onClick={() => void exportCsv()} disabled={isDemo()}>
               Download CSV
             </button>
@@ -101,7 +106,144 @@ export function LeadsPage({ tab: rawTab }: { tab: string }) {
           }}
         />
       )}
+
+      {adding && <AddLeadModal onClose={() => setAdding(false)} onAdded={() => void leads.reload()} />}
     </div>
+  );
+}
+
+type NewLeadForm = {
+  company: string;
+  website: string;
+  phone: string;
+  email: string;
+  industry: string;
+  city: string;
+  country: string;
+};
+
+const EMPTY_LEAD_FORM: NewLeadForm = {
+  company: '',
+  website: '',
+  phone: '',
+  email: '',
+  industry: '',
+  city: '',
+  country: '',
+};
+
+/** "Add lead" — a company entered by hand (the server marks it source 'Manual').
+ *  The door is owners/admins only; the page has no role, so every viewer sees
+ *  the button and a read-only viewer is refused INSIDE the modal, which stays
+ *  open with the server's words. Same for a company name the workspace has. */
+function AddLeadModal({ onClose, onAdded }: { onClose: () => void; onAdded: () => void }) {
+  const [form, setForm] = useState<NewLeadForm>(EMPTY_LEAD_FORM);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const submit = async () => {
+    setError(null);
+    if (!form.company.trim()) {
+      setError('Company is required.');
+      return;
+    }
+    setSaving(true);
+    const res = await createLead({
+      company: form.company.trim(),
+      website: form.website.trim(),
+      contactPhone: form.phone.trim(),
+      contactEmail: form.email.trim(),
+      industry: form.industry.trim(),
+      state: form.city.trim(),
+      country: form.country.trim(),
+    });
+    setSaving(false);
+    if (!res.ok) {
+      setError(res.error);
+      return;
+    }
+    toast.success('Lead added.');
+    onAdded();
+    onClose();
+  };
+
+  return (
+    <Modal
+      title="Add lead"
+      onClose={onClose}
+      footer={
+        <>
+          <button className="btn" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="btn btn-primary" onClick={() => void submit()} disabled={saving}>
+            {saving ? 'Adding…' : 'Add lead'}
+          </button>
+        </>
+      }
+    >
+      {error && (
+        <div className="modal-error" role="alert">
+          {error}
+        </div>
+      )}
+      <Field label="Company">
+        <input
+          value={form.company}
+          onChange={(e) => setForm({ ...form, company: e.target.value })}
+          placeholder="e.g. Sunrise Bakers"
+          data-autofocus
+        />
+      </Field>
+      <div className="settings-grid">
+        <Field label="Website">
+          <input
+            value={form.website}
+            onChange={(e) => setForm({ ...form, website: e.target.value })}
+            placeholder="sunrisebakers.com"
+          />
+        </Field>
+        <Field label="Phone">
+          <input
+            value={form.phone}
+            onChange={(e) => setForm({ ...form, phone: e.target.value })}
+            placeholder="+91 98765 43210"
+          />
+        </Field>
+      </div>
+      <div className="settings-grid">
+        <Field label="Email">
+          <input
+            value={form.email}
+            onChange={(e) => setForm({ ...form, email: e.target.value })}
+            placeholder="hello@sunrisebakers.com"
+          />
+        </Field>
+        <Field label="Industry">
+          <input
+            value={form.industry}
+            onChange={(e) => setForm({ ...form, industry: e.target.value })}
+            placeholder="e.g. Bakery"
+          />
+        </Field>
+      </div>
+      <div className="settings-grid">
+        <Field label="City">
+          <input
+            value={form.city}
+            onChange={(e) => setForm({ ...form, city: e.target.value })}
+            placeholder="e.g. Coimbatore"
+          />
+        </Field>
+        <Field label="Country">
+          <input
+            value={form.country}
+            onChange={(e) => setForm({ ...form, country: e.target.value })}
+            placeholder="e.g. India"
+          />
+        </Field>
+      </div>
+    </Modal>
   );
 }
 

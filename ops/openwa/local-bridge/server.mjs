@@ -245,7 +245,26 @@ const server = http.createServer(async (req, res) => {
     const digits = String(body.chatId || '').replace(/\D/g, '');
     if (!digits) return reply(res, 400, { message: 'Invalid chatId' });
     const jid = `${digits}@s.whatsapp.net`;
-    await sess.sock.sendMessage(jid, { text: String(body.text || '') });
+    let lastErr = null;
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        await sess.sock.sendMessage(jid, { text: String(body.text || '') });
+        lastErr = null;
+        break;
+      } catch (err) {
+        lastErr = err;
+        console.error(`[openwa-local] ${sess.name} send to ${jid} failed (attempt ${attempt}/2):`, err?.message || err);
+        if (attempt === 1) {
+          await new Promise((r) => setTimeout(r, 1500));
+          // Retry only while the session is still connected — a dropped
+          // socket would just throw again and hide the real error.
+          if (!sess.sock || sess.status !== 'connected') break;
+        }
+      }
+    }
+    if (lastErr) {
+      return reply(res, 400, { message: `WhatsApp rejected the message (${lastErr && lastErr.message ? lastErr.message : 'unknown error'}).` });
+    }
     return reply(res, 200, { ok: true, to: jid });
   }
 

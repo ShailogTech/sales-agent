@@ -243,10 +243,15 @@ def on_reply(reply):
         from .models import WorkspaceNotification
         lead_obj = reply.lead or (reply.draft.lead if reply.draft_id else None)
         if reply.needs_attention:
+            subject = (reply.subject or '').strip()
+            text = reply.summary or reply.body_text or ''
+            # the email's subject leads the bell's body; WorkspaceNotification.body
+            # is 500 — subject(300) + ' — ' + 200 can pass it, so the total is capped
+            body = f'{subject} — {text[:200]}' if subject else text[:240]
             WorkspaceNotification.objects.create(
                 kind=WorkspaceNotification.Kinds.REPLY,
                 title=f'New reply from {reply.company}',
-                body=(reply.summary or reply.body_text or '')[:240],
+                body=body[:500],
                 link_page='replies',
                 lead=lead_obj,
             )

@@ -507,7 +507,9 @@ def _plausible_company_name(name, domain):
         return False
     if re.search(r'\bupto\s+\d|%\s*off\b|\boff\b.*\bpercent|complete\s+\w+\s+guide|\bexpat\b|'
                  r'\b\d+\s+(clinics|companies|agencies|results|listings)\b|&\s*cost\b|'
-                 r'\bdirectory\b|\blisting[s]?\b|\btop\s+\d+\s+(best\s+)?\w+', name, re.I):
+                 r'\bdirectory\b|\blisting[s]?\b|\btop\s+\d+\s+(best\s+)?\w+|'
+                 r'\bcoupons?\b|\bpromos?\b|\bdeals?\b|\boffers?\b|'
+                 r'\bvouchers?\b|\bdiscounts?\b|\bcashback\b', name, re.I):
         return False  # deal/coupon/listicle titles — SERP junk, not companies
     if re.search(r'\(\s*20\d\d\s*\)$', name.strip()):
         return False  # 'Dental treatment in Austria: … (2026)' — an article title

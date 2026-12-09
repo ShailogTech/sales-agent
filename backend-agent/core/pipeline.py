@@ -857,9 +857,13 @@ def _run_cycle(triggered_by):
             for place in found:
                 industry_of.setdefault(id(place), (maps_query, maps_industry))
                 site_candidates.append(place)
+        # ONE goal for both Maps funnels (with-website and no-website listings
+        # are vetted against the very same description of the workspace)
+        maps_goal = (
+            f'We sell: {our_services_text(settings)}. Our ideal client: '
+            f'{settings.icp_notes[:400] or "businesses that run on customers, leads and bookings"}.')
         nlp_kept = nlp_prefilter(site_candidates)
-        verdicts = ai_fit_batch(nlp_kept, goal=(
-            f'We sell: {our_services_text(settings)}. Our ideal client: {settings.icp_notes[:400] or "businesses that run on customers, leads and bookings"}.'))
+        verdicts = ai_fit_batch(nlp_kept, goal=maps_goal)
         fit_n = sum(1 for _, fit in verdicts if fit)
         summary['notes'].append(
             f'Maps funnel: {len(site_candidates)} listings → {len(nlp_kept)} after NLP → '
@@ -901,7 +905,15 @@ def _run_cycle(triggered_by):
             summary['notes'].append(f'Search (Google Maps, AI fit): {lead.company} ({domain})')
             if len(new_leads) >= MAX_LEADS_PER_CYCLE:
                 break
-        # one Maps search per distinct query term (polite cap: MAPS_QUERIES_PER_CYCLE)
+        # one Maps search per distinct query term (polite cap: MAPS_QUERIES_PER_CYCLE) —
+        # NO-website listings pass the same AI fit funnel as the with-website
+        # ones before they become leads: a phone number alone is not a buyer.
+        # nlp_prefilter keys on the listing's website, which these don't have,
+        # so the AI fit check with the same goal is the gate here.  Strict like
+        # the rest of the funnel: a place the AI answered no — or didn't
+        # answer — is never created; with no AI available everything passes
+        # (keyless demo mode, same as ai_fit_batch's own pass-through).
+        no_site_candidates, no_site_of = [], {}
         for maps_query, maps_industry in maps_terms:
             try:
                 no_site_places = discover_no_website_places(maps_query, limit=MAPS_LEADS_PER_CYCLE)
@@ -909,34 +921,46 @@ def _run_cycle(triggered_by):
                 log.warning('Google Maps discovery failed for %r: %s', maps_query, exc)
                 no_site_places = []
             for place in no_site_places:
-                if not _lead_room(summary):
-                    break  # plan lead quota reached
-                name_l = place['name'].lower()
-                if name_l in known:
-                    continue
-                if Lead.objects.filter(contact_phone=place['phone']).exists():
-                    continue
-                known.add(name_l)
-                state, country = region_from_query(maps_query)
-                desc = ', '.join(filter(None, [place.get('category'), place.get('address')]))[:600]
-                lead = Lead.objects.create(
-                    company=place['name'][:200],
-                    industry=maps_industry,
-                    website='',
-                    contact_phone=place['phone'],
-                    description=desc,
-                    source=f'Search · Google Maps · {maps_query}',
-                    state=state,
-                    country=country,
-                    score=95,  # no website at all — Profile re-audits and confirms
-                    analysis={'phone_source': 'google-maps',
-                              'gmaps_address': place.get('address', ''),
-                              'gmaps_rating': place.get('rating'),
-                              'gmaps_reviews': place.get('reviews')},
-                )
-                new_leads.append(lead)
-                summary['notes'].append(
-                    f'Search (Google Maps): {lead.company} — no website, phone {place["phone"]}')
+                no_site_of.setdefault(id(place), (maps_query, maps_industry))
+                no_site_candidates.append(place)
+        no_verdicts = ai_fit_batch(no_site_candidates, goal=maps_goal)
+        no_fit = sum(1 for _, fit in no_verdicts if fit)
+        summary['notes'].append(
+            f'Maps funnel (no website): {len(no_site_candidates)} listings → '
+            f'{no_fit} FIT, {len(no_verdicts) - no_fit} NOT_FIT, '
+            f'{len(no_site_candidates) - len(no_verdicts)} held (AI unanswered)')
+        for place, fit in no_verdicts:
+            if not fit:
+                continue  # AI-vetted: not a buyer for this workspace
+            if not _lead_room(summary):
+                break  # plan lead quota reached
+            maps_query, maps_industry = no_site_of.get(id(place), ('', 'business'))
+            name_l = place['name'].lower()
+            if name_l in known:
+                continue
+            if Lead.objects.filter(contact_phone=place['phone']).exists():
+                continue
+            known.add(name_l)
+            state, country = region_from_query(maps_query)
+            desc = ', '.join(filter(None, [place.get('category'), place.get('address')]))[:600]
+            lead = Lead.objects.create(
+                company=place['name'][:200],
+                industry=maps_industry,
+                website='',
+                contact_phone=place['phone'],
+                description=desc,
+                source=f'Search · Google Maps · {maps_query}',
+                state=state,
+                country=country,
+                score=95,  # no website at all — Profile re-audits and confirms
+                analysis={'phone_source': 'google-maps',
+                          'gmaps_address': place.get('address', ''),
+                          'gmaps_rating': place.get('rating'),
+                          'gmaps_reviews': place.get('reviews')},
+            )
+            new_leads.append(lead)
+            summary['notes'].append(
+                f'Search (Google Maps): {lead.company} — no website, phone {place["phone"]}')
 
     discovery_stats['maps_new'] = len(new_leads) - web_new
     _heartbeat()
@@ -1024,6 +1048,19 @@ def _run_cycle(triggered_by):
         site_name = audit['analysis'].get('site_name')
         if site_name and _looks_like_company(site_name):
             lead.company = site_name[:200]
+        if (lead.analysis or {}).get('blocked'):
+            # the site blocked the audit (robots.txt / HTTP 403/429/503): the
+            # AI review above passed vacuously on an empty excerpt, so nothing
+            # here is vetted — hold the lead unprofiled like an
+            # AI-unavailable review and let the next cycle re-vet it (blocked
+            # sites answer 403 fast).  Findings and score 40 persist so the
+            # CRM shows the honest state; Copywright already excludes blocked
+            # leads from drafting, and reprofile only touches profiled leads,
+            # so the profiled=False pool simply picks this one again.
+            lead.save()
+            summary['notes'].append(
+                f'Profile held {lead.company} — site blocked the audit, retries next cycle')
+            continue
         # Paid phone enrichment (Scalelist → Apollo) for THIS lead — only now
         # that it passed both gates, so credits are never spent on leads that
         # are deleted or held.  Either source only fills an EMPTY phone; a

@@ -11,7 +11,7 @@ from rest_framework.test import APIClient
 
 from core import outbox, sequences
 from core.models import (AppSettings, EmailDraft, Enrollment, Lead, OutreachTask, Potential, Reply,
-                         SequenceStep, Suppression, User, Workspace)
+                         SequenceStep, Suppression, User, Workspace, WorkspaceNotification)
 from core.tenancy import workspace_context
 
 from .test_deliverability import WED_10, Clock, OutboxBase
@@ -260,3 +260,42 @@ class SequenceTenantTests(SeqBase):
             Reply.objects.create(company='Acme', from_email='ceo@acme.com',
                                  classification=Reply.Classes.INTERESTED)
         self.assertEqual(self.enrollment().status, E.ACTIVE)
+
+
+class ReplyNotificationTests(SeqBase):
+    """The top-bar bell's REPLY notification: the email's subject leads the
+    body, the plain summary follows; no subject keeps yesterday's body."""
+
+    def notification(self):
+        return WorkspaceNotification.objects.get(kind=WorkspaceNotification.Kinds.REPLY)
+
+    def test_subject_leads_the_body(self):
+        Reply.objects.create(company='Acme', lead=self.lead,
+                             classification=Reply.Classes.INTERESTED,
+                             subject='Re: Quick idea for Acme',
+                             summary='We should talk this week')
+        n = self.notification()
+        self.assertEqual(n.title, 'New reply from Acme')
+        self.assertEqual(n.body, 'Re: Quick idea for Acme — We should talk this week')
+        self.assertEqual(n.link_page, 'replies')
+
+    def test_no_subject_keeps_plain_body(self):
+        Reply.objects.create(company='Acme', lead=self.lead,
+                             classification=Reply.Classes.INTERESTED,
+                             body_text='plain reply without a subject')
+        n = self.notification()
+        self.assertEqual(n.title, 'New reply from Acme')
+        self.assertEqual(n.body, 'plain reply without a subject')
+
+    def test_body_stays_within_the_column(self):
+        """subject(300) + ' — ' + summary(200) can pass 500: the total is capped."""
+        Reply.objects.create(company='Acme', lead=self.lead,
+                             classification=Reply.Classes.INTERESTED,
+                             subject='S' * 300, summary='W' * 400)
+        self.assertLessEqual(len(self.notification().body), 500)
+
+    def test_blank_subject_is_no_subject(self):
+        Reply.objects.create(company='Acme', lead=self.lead,
+                             classification=Reply.Classes.INTERESTED,
+                             subject='   ', body_text='fallback body')
+        self.assertEqual(self.notification().body, 'fallback body')

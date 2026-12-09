@@ -812,6 +812,49 @@ The shared bridge secret must be **32+ chars** and identical on both backends
   card 429px wide in a 340px column and 60px of it slid under the preview.
   `.pf-filters > select` sits on the filter row like its search box (the
   form default `width: 100%` used to put every dropdown on its own line).
+- **Lead quality + manual leads** (2026-12-09; owner-reported garbage leads): the
+  industry label on a lead is the SEARCH PHRASE, never page content, and the AI
+  relevance gate is skipped whenever the site text is unavailable — so two garbage
+  shapes existed: SERP titles like "IndiGo Coupons, Promo code, Offers & Deals"
+  passing the junk-name filter (now: coupon/promo/deal/offer/voucher/discount/
+  cashback words reject the title — `scraper._plausible_company_name`), and the
+  Google Maps NO-website loop creating every phone-bearing listing as
+  "Strong fit · 95" with no vetting (score 95 is by design — no website = the
+  most fixable flaw; written for web-agency sellers). Now the no-website places
+  go through the SAME AI fit funnel as the with-website ones (same goal text,
+  hoisted as `pipeline.maps_goal`; AI unavailable = demo pass-through; unclear =
+  not created), and a lead whose audit was BLOCKED (HTTP 403/429/503,
+  `analysis.blocked`) is HELD at `profiled=False` — no fit chip, re-audited next
+  cycle, Copywright still skips it, no paid phone lookup is spent on it.
+  **Manual leads**: POST `/api/leads/` (owners/admins; members 403) with the
+  serializer's camelCase names (`contactEmail`/`contactPhone` — snake_case keys
+  are silently dropped by DRF). `LeadViewSet.create` refuses a duplicate company
+  name in the workspace (400 `{'detail': 'A lead named "X" already exists.'}`,
+  compared with `identity.company_key` semantics) and forces
+  `source='Manual', profiled=False, score=0` against client values. A manual
+  lead sits unprofiled until the next cycle's Profile phase audits it (the pool
+  is ALL `profiled=False` leads — pipeline.py:949). Frontend: "Add lead" button
+  + modal on Leads & Deals (`LeadsPage.tsx`, `createLead` in `endpoints.ts`;
+  server errors render inline). Pinned by `core.tests.test_lead_quality` and
+  `core.tests.test_manual_leads`.
+- Reply notifications now carry the email SUBJECT: `sequences.on_reply` writes
+  the body as `f'{subject} — {text[:200]}'` (subject first, total capped at
+  WorkspaceNotification.body's 500) so the bell header shows it; no-subject
+  replies keep the old body. Pinned in `core.tests.test_sequences`.
+- **OpenWA gateway send route must never hang**: `ops/openwa/local-bridge/
+  server.mjs`'s send-text route awaits Baileys inside try/catch — on failure it
+  logs, waits ~1.5 s, retries ONCE (only while the session is still connected),
+  then replies 400 `{message: 'WhatsApp rejected the message (<err>).'}`, which
+  Django maps to a 502 WITH the real detail. Before the fix a Baileys rejection
+  (`bad-request`) escaped as an unhandledRejection, the request hung until
+  Django's 15 s timeout, and the user got the misleading "service is not
+  reachable" 502 even though the session was connected (live, 9 Dec 2026). A
+  change here needs the `openwa` image rebuilt and the container recreated on
+  deploy.
+- The warmup bridge JWT is mint-time-stamped (`warmpulse:wp-token-at` in
+  localStorage; TTL 12 h): `warmupApi.getWarmupToken` pre-refreshes a token
+  older than 11 h instead of letting the first call 401 in the console and
+  relying on the single retry (the benign console noise the owner reported).
 - **Live schema drifts from the model in places the ORM fills silently — raw
   SQL must supply them** (met while removing the duplicate admin, 27 Nov
   2026): `core_platformsession.token_id` on live is a VARCHAR FK to
