@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Sidebar } from './components/Sidebar';
+import gsap from 'gsap';
+import { EntryReveal } from './components/EntryReveal';
 import { TopBar } from './components/TopBar';
 import { GlassBackdrop } from './components/Lightfall';
 import LatticeLoader from './components/reactbits/LatticeLoader';
@@ -7,6 +8,7 @@ import { GuideWidget } from './components/GuideWidget';
 import { Tutor } from './components/Tutor';
 import { Banner, Toaster, toast } from './components/feedback';
 import { HomePage } from './pages/HomePage';
+import { ChatsPage } from './pages/ChatsPage';
 import { TodoPage } from './pages/TodoPage';
 import { ApprovalsPage } from './pages/ApprovalsPage';
 import { RepliesPage } from './pages/RepliesPage';
@@ -19,7 +21,6 @@ import { MailPage } from './pages/MailPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { FollowupsPage } from './pages/FollowupsPage';
 import { WhatsAppPage } from './pages/WhatsAppPage';
-import { ChatsPage } from './pages/ChatsPage';
 import { IntegrationsPage } from './pages/IntegrationsPage';
 import { ConversationsPage } from './pages/ConversationsPage';
 import { TriggersPage } from './pages/TriggersPage';
@@ -381,11 +382,22 @@ function Shell({
   onSignOut: () => void;
 }) {
   const { page, sub } = useRoute();
-  const [menuOpen, setMenuOpen] = useState(false);
   const [paywalled, setPaywalled] = useState(false);
   const mainRef = useRef<HTMLElement>(null);
+  const pageMotionRef = useRef<HTMLDivElement>(null);
 
   useGsapScrollReveal(mainRef, [page]);
+
+  // GSAP entrance: each page glides in softly when it opens
+  useEffect(() => {
+    const el = pageMotionRef.current;
+    if (!el || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    gsap.fromTo(
+      el,
+      { opacity: 0, y: 16 },
+      { opacity: 1, y: 0, duration: 0.38, ease: 'power2.out', clearProps: 'transform,opacity' }
+    );
+  }, [page]);
   // inside the "enter as user" tab the setup chat and the product tour belong
   // to the customer: skipping the wizard would switch their autopilot on
   const inside = isImpersonating();
@@ -418,25 +430,14 @@ function Shell({
       .catch(() => undefined);
   }, [demo, inside]);
 
-  useEffect(() => setMenuOpen(false), [page]);
-
   return (
     <div className="app-shell">
       {/* a button, not #main: the hash router would read that as an unknown page and bounce to Home */}
       <button type="button" className="skip-link" onClick={() => document.getElementById('main')?.focus()}>
         Skip to content
       </button>
-      <Sidebar
-        page={page}
-        open={menuOpen}
-        onClose={() => setMenuOpen(false)}
-        demo={demo}
-        onBackToHome={onBackToHome}
-        onSignOut={onSignOut}
-      />
-      {menuOpen && <div className="scrim" onClick={() => setMenuOpen(false)} aria-hidden />}
       <div className="main">
-        <TopBar page={page} onMenu={() => setMenuOpen(true)} demo={demo} onBackToHome={onBackToHome} />
+        <TopBar page={page} demo={demo} onBackToHome={onBackToHome} onSignOut={onSignOut} />
         {paywalled && (
           <Banner
             tone="warn"
@@ -451,33 +452,37 @@ function Shell({
           </Banner>
         )}
         <main className="content" id="main" ref={mainRef} tabIndex={-1}>
-          {/* every page draws again the moment the person changes their format */}
-          <FormatScope>
-            {() => (
-              <>
-                {page === 'home' && <HomePage />}
-                {page === 'todo' && <TodoPage tab={sub} />}
-                {page === 'leads' && <LeadsPage tab={sub} />}
-                {page === 'approvals' && <ApprovalsPage />}
-                {page === 'activity' && <ActivityPage />}
-                {page === 'warmup' && <WarmupPage />}
-                {page === 'mail' && <MailPage />}
-                {page === 'followups' && <FollowupsPage />}
-                {page === 'tasks' && <TasksPage />}
-                {page === 'whatsapp' && <WhatsAppPage sub={sub} />}
-                {page === 'chats' && <ChatsPage />}
-                {page === 'integrations' && <IntegrationsPage sub={sub} />}
-                {page === 'conversations' && <ConversationsPage />}
-                {page === 'replies' && <RepliesPage />}
-                {page === 'triggers' && <TriggersPage />}
-                {page === 'notifications' && <NotificationsPage />}
-                {page === 'assistant' && <ChatPage />}
-                {page === 'settings' && <SettingsPage section={sub} />}
-              </>
-            )}
-          </FormatScope>
+
+          <div className="page-motion" ref={pageMotionRef}>
+            {/* every page draws again the moment the person changes their format */}
+            <FormatScope>
+              {() => (
+                <>
+                  {page === 'home' && <HomePage />}
+                  {page === 'todo' && <TodoPage tab={sub} />}
+                  {page === 'leads' && <LeadsPage tab={sub} />}
+                  {page === 'approvals' && <ApprovalsPage />}
+                  {page === 'activity' && <ActivityPage />}
+                  {page === 'warmup' && <WarmupPage />}
+                  {page === 'mail' && <MailPage />}
+                  {page === 'followups' && <FollowupsPage />}
+                  {page === 'tasks' && <TasksPage />}
+                  {page === 'whatsapp' && <WhatsAppPage sub={sub} />}
+                  {page === 'chats' && <ChatsPage />}
+                  {page === 'integrations' && <IntegrationsPage sub={sub} />}
+                  {page === 'conversations' && <ConversationsPage />}
+                  {page === 'replies' && <RepliesPage />}
+                  {page === 'triggers' && <TriggersPage />}
+                  {page === 'notifications' && <NotificationsPage />}
+                  {page === 'assistant' && <ChatPage />}
+                  {page === 'settings' && <SettingsPage section={sub} />}
+                </>
+              )}
+            </FormatScope>
+          </div>
         </main>
       </div>
+      <EntryReveal />
       {page !== 'assistant' && <GuideWidget />}
       {!inside && <Tutor />}
       <ConfigGateModal />

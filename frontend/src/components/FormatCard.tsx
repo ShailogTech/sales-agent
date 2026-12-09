@@ -101,6 +101,7 @@ export function FormatButton() {
         type="button"
         className="nav-item side-format"
         aria-label="Format"
+        data-tip={inside ? 'Format' : `Format · ${FORMAT_LABELS[prefs.format]} · ${prefs.clock === '12h' ? '12-hour' : '24-hour'}`}
         title={inside ? NOT_INSIDE : 'How dates, numbers and times look on your screens'}
         disabled={inside}
         onClick={() => setOpen(true)}

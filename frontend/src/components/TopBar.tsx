@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { motion } from 'motion/react';
-import { AutopilotPill } from './AutopilotPill';
+import { NavBarMenu } from './NavBarMenu';
 import { getNotifications, markNotificationRead } from '../lib/api';
 import { fmtNumber } from '../lib/format';
-import { moduleForPage, navigate, navigateModule } from '../lib/router';
+import { navigate } from '../lib/router';
 import { leadFetchBlock, searchCooldownOf, useWorkspaceStatus, waitWords } from '../lib/status';
-import type { ModuleKey, PageKey, WorkspaceNotificationItem } from '../lib/types';
+import type { PageKey, WorkspaceNotificationItem } from '../lib/types';
 
 const TITLES: Record<PageKey, string> = {
   home: 'Home',
@@ -27,12 +26,6 @@ const TITLES: Record<PageKey, string> = {
   assistant: 'Assistant',
   settings: 'Settings',
 };
-
-const MODULES: { key: ModuleKey; label: string; shortLabel: string }[] = [
-  { key: 'leads', label: 'Find Customers', shortLabel: 'Find' },
-  { key: 'sales', label: 'Reach Out', shortLabel: 'Outreach' },
-  { key: 'process', label: 'Replies & Rules', shortLabel: 'Replies' },
-];
 
 interface NotificationItem {
   key: string;
@@ -215,63 +208,41 @@ function NotificationBell() {
   );
 }
 
+/** Basic navbar: logo, page title, and the two things that matter — bell + Find new customers. */
 export function TopBar({
   page,
-  onMenu,
   demo,
   onBackToHome,
+  onSignOut,
 }: {
   page: PageKey;
-  onMenu: () => void;
   demo: boolean;
   onBackToHome?: () => void;
+  onSignOut: () => void;
 }) {
   const { pipeline, startCycle } = useWorkspaceStatus();
   const running = !!pipeline?.cycleRunning;
   const gate = leadFetchBlock(pipeline);
   const cooldown = searchCooldownOf(pipeline);
   const waitHint = cooldown && !running ? waitWords(cooldown.inMinutes) : '';
-  const activeModule = moduleForPage(page);
 
   return (
     <header className="topbar">
       <div className="topbar-left">
-        <button className="menu-btn" onClick={onMenu} aria-label="Open navigation">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden>
-            <path d="M4 6h16M4 12h16M4 18h16" />
-          </svg>
+        <button
+          type="button"
+          className="navbar-logo"
+          onClick={() => navigate('home')}
+          aria-label="WarmPulse — go to Home"
+          title="WarmPulse"
+        >
+          <img src="/warmpulse-logo.svg" alt="" />
         </button>
         <div className="topbar-title" title={TITLES[page]}>{TITLES[page]}</div>
       </div>
 
-      {/* 3-Module Top Switcher: Find Customers · Reach Out · Replies & Rules */}
-      <nav className="module-switcher" aria-label="Automation modules">
-        {MODULES.map((m) => {
-          const isCurrent = activeModule === m.key;
-          return (
-            <button
-              key={m.key}
-              type="button"
-              className={`module-switch-btn${isCurrent ? ' is-active' : ''}`}
-              aria-current={isCurrent ? 'true' : undefined}
-              onClick={() => navigateModule(m.key)}
-            >
-              {isCurrent && (
-                <motion.span
-                  layoutId="topModuleActivePill"
-                  className="module-switch-bg"
-                  transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-                />
-              )}
-              <span className="module-switch-full">{m.label}</span>
-              <span className="module-switch-short">{m.shortLabel}</span>
-            </button>
-          );
-        })}
-      </nav>
-
       <div className="topbar-actions">
-        <AutopilotPill demo={demo} compact />
+        <NavBarMenu page={page} onSignOut={onSignOut} />
         <NotificationBell />
         <button
           className="btn btn-primary btn-sm topbar-run"

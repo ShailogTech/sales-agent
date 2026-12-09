@@ -4,7 +4,9 @@ import { useAutopilotSummary } from '../components/AutopilotPill';
 import { CycleButton } from '../components/CycleButton';
 import { FitChip, LeadDrawer } from '../components/LeadDrawer';
 import { EmptyState, LoadError, Skeleton, StaleNotice } from '../components/feedback';
-import { IconBuilding } from '../components/icons';
+import { HomeBanner } from '../components/HomeBanner';
+import { HomeSideCards } from '../components/HomeSideCards';
+import { IconBuilding, IconChat, IconInbox, IconSend } from '../components/icons';
 import { Chip, PageHeader } from '../components/ui';
 import {
   getDrafts,
@@ -76,42 +78,22 @@ export function HomePage() {
 
   return (
     <div className="page dash-page">
-      <PageHeader
-        title={greeting()}
-        subtitle={
-          block
-            ? block.message
-            : lastRun?.at
-              ? `${summary.label} · Last sweep ${timeAgo(lastRun.at)}`
-              : summary.detail || summary.label
-        }
-        actions={
-          <div className="dash-quick-actions">
-            {block && (
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => navigate('settings', leadFetchFixSection(block))}
-              >
-                Finish setup →
-              </button>
-            )}
-            <button type="button" className="btn btn-sm" onClick={() => navigate('integrations')}>
-              LinkedIn &amp; Apps
-            </button>
-            <button type="button" className="btn btn-sm" onClick={() => navigate('whatsapp')}>
-              WhatsApp
-            </button>
-            <CycleButton />
-          </div>
-        }
-      />
+      <PageHeader title="Dashboard" />
+
+      {/* orange banner + the cards that fill the space beside it */}
+      <section className="home-top-grid">
+        <HomeBanner leadCount={leadList.length} draftCount={waiting} countsReady={!!status.outreach && !!leads.data} />
+        <HomeSideCards />
+      </section>
 
       {/* 1. Executive KPI Cards */}
       <section className="dash-kpi-grid" aria-label="Workspace KPIs">
         <button type="button" className="dash-kpi-card" onClick={() => navigate('leads')}>
           <div className="dash-kpi-top">
-            <span className="dash-kpi-label">Companies Found</span>
+            <span className="dash-kpi-label">
+              <span className="dash-kpi-ic" aria-hidden><IconBuilding size={16} /></span>
+              Companies Found
+            </span>
             <Chip tone="accent">{fmtNumber(goodFits)} high-fit</Chip>
           </div>
           <div className="dash-kpi-val">{leads.data ? fmtNumber(leadList.length) : '—'}</div>
@@ -124,7 +106,10 @@ export function HomePage() {
           onClick={() => navigate('approvals')}
         >
           <div className="dash-kpi-top">
-            <span className="dash-kpi-label">Waiting for Approval</span>
+            <span className="dash-kpi-label">
+              <span className="dash-kpi-ic ic-amber" aria-hidden><IconInbox size={16} /></span>
+              Waiting for Approval
+            </span>
             <Chip tone={waiting > 0 ? 'warn' : 'success'}>
               {waiting > 0 ? 'Action needed' : 'Clear'}
             </Chip>
@@ -135,7 +120,10 @@ export function HomePage() {
 
         <button type="button" className="dash-kpi-card" onClick={() => navigate('replies')}>
           <div className="dash-kpi-top">
-            <span className="dash-kpi-label">Customer Replies</span>
+            <span className="dash-kpi-label">
+              <span className="dash-kpi-ic ic-green" aria-hidden><IconChat size={16} /></span>
+              Customer Replies
+            </span>
             <Chip tone="success">{fmtNumber(meetings)} meetings</Chip>
           </div>
           <div className="dash-kpi-val">{replies.data ? fmtNumber(replyList.length) : '—'}</div>
@@ -144,7 +132,10 @@ export function HomePage() {
 
         <button type="button" className="dash-kpi-card" onClick={() => navigate('tasks')}>
           <div className="dash-kpi-top">
-            <span className="dash-kpi-label">WhatsApp, LinkedIn &amp; Tasks</span>
+            <span className="dash-kpi-label">
+              <span className="dash-kpi-ic ic-slate" aria-hidden><IconSend size={16} /></span>
+              Tasks &amp; WhatsApp
+            </span>
             <Chip tone={summary.tone === 'success' ? 'success' : 'neutral'}>
               {summary.label}
             </Chip>
