@@ -99,6 +99,9 @@ export function NavBarMenu({ page, onSignOut }: { page: PageKey; onSignOut: () =
   };
 
   const canManage = user?.role === 'owner' || user?.role === 'admin';
+  const workspaceName = user?.workspace?.name ?? 'Your workspace';
+  const workspaceInitial = workspaceName.trim().charAt(0).toUpperCase() || 'W';
+  const roleLabel = user ? user.role.charAt(0).toUpperCase() + user.role.slice(1) : '';
 
   return (
     <div className="navbar-menu-wrap" ref={wrapRef}>
@@ -109,73 +112,88 @@ export function NavBarMenu({ page, onSignOut }: { page: PageKey; onSignOut: () =
         aria-expanded={open}
         aria-haspopup="menu"
         aria-label="Open menu"
-        title="Menu"
+        title="Navigation menu"
       >
-        <svg viewBox="0 0 18 12" width="18" height="12" aria-hidden>
-          <path d="M1 1.5h16M1 6h16M1 10.5h16" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+        <svg viewBox="0 0 18 14" width="18" height="14" aria-hidden>
+          <path d="M1.5 2h15M1.5 7h15M1.5 12h15" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
         </svg>
       </button>
 
       {open && (
         <div className="navbar-menu" role="menu" aria-label="Main menu">
           <div className="navbar-menu-head">
-            <strong>{user?.workspace?.name ?? 'Your workspace'}</strong>
-            <small>{user ? user.role.charAt(0).toUpperCase() + user.role.slice(1) : ''}</small>
-          </div>
-          {MODULE_ORDER.map((mod) => (
-            <div className="navbar-menu-group" key={mod} role="presentation">
-              <small>{MODULE_LABELS[mod]}</small>
-              {MODULE_NAV[mod].map(({ key, label, icon: Icon }) => {
-                const count = badgeFor(key);
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    role="menuitem"
-                    className={`navbar-menu-item${page === key ? ' active' : ''}`}
-                    aria-current={page === key ? 'page' : undefined}
-                    onClick={() => {
-                      setOpen(false);
-                      navigate(key);
-                    }}
-                  >
-                    <Icon size={16} />
-                    <span>{label}</span>
-                    {count > 0 && (
-                      <span className="nav-badge" aria-label={`${fmtNumber(count)} need you`}>
-                        {count > 99 ? '99+' : fmtNumber(count)}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
+            <span className="navbar-menu-ws-avatar" aria-hidden="true">
+              {workspaceInitial}
+            </span>
+            <div className="navbar-menu-ws-info">
+              <strong>{workspaceName}</strong>
+              {roleLabel && <span className="navbar-menu-role-pill">{roleLabel}</span>}
             </div>
-          ))}
+          </div>
+
+          <div className="navbar-menu-grid">
+            {MODULE_ORDER.map((mod) => (
+              <div className="navbar-menu-group" key={mod} role="presentation">
+                <div className="navbar-menu-group-label">{MODULE_LABELS[mod]}</div>
+                <div className="navbar-menu-group-list">
+                  {MODULE_NAV[mod].map(({ key, label, icon: Icon }) => {
+                    const count = badgeFor(key);
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        role="menuitem"
+                        className={`navbar-menu-item${page === key ? ' active' : ''}`}
+                        aria-current={page === key ? 'page' : undefined}
+                        onClick={() => {
+                          setOpen(false);
+                          navigate(key);
+                        }}
+                      >
+                        <span className="navbar-menu-icon-tile" aria-hidden="true">
+                          <Icon size={15} />
+                        </span>
+                        <span className="navbar-menu-item-label">{label}</span>
+                        {count > 0 && (
+                          <span className="nav-badge" aria-label={`${fmtNumber(count)} need you`}>
+                            {count > 99 ? '99+' : fmtNumber(count)}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+
           <div className="navbar-menu-foot">
-            {canManage && (
+            {canManage ? (
               <button
                 type="button"
                 role="menuitem"
-                className={`navbar-menu-item${page === 'settings' ? ' active' : ''}`}
+                className={`navbar-menu-foot-btn${page === 'settings' ? ' active' : ''}`}
                 onClick={() => {
                   setOpen(false);
                   navigate('settings');
                 }}
               >
-                <IconSettings size={16} />
+                <IconSettings size={15} />
                 <span>Settings</span>
               </button>
+            ) : (
+              <span />
             )}
             <button
               type="button"
               role="menuitem"
-              className="navbar-menu-item navbar-menu-signout"
+              className="navbar-menu-foot-btn navbar-menu-signout"
               onClick={() => {
                 setOpen(false);
                 onSignOut();
               }}
             >
-              <IconLogout size={16} />
+              <IconLogout size={15} />
               <span>Sign out</span>
             </button>
           </div>

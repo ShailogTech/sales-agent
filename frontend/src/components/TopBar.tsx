@@ -229,6 +229,8 @@ export function TopBar({
   return (
     <header className="topbar">
       <div className="topbar-left">
+        <NavBarMenu page={page} onSignOut={onSignOut} />
+        <span className="topbar-divider" aria-hidden="true" />
         <button
           type="button"
           className="navbar-logo"
@@ -237,12 +239,11 @@ export function TopBar({
           title="WarmPulse"
         >
           <img src="/warmpulse-logo.svg" alt="" />
+          <span className="navbar-brand-name">WarmPulse</span>
         </button>
-        <div className="topbar-title" title={TITLES[page]}>{TITLES[page]}</div>
       </div>
 
       <div className="topbar-actions">
-        <NavBarMenu page={page} onSignOut={onSignOut} />
         <NotificationBell />
         <button
           className="btn btn-primary btn-sm topbar-run"
